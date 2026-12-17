@@ -4,10 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../content/reading.dart';
 import '../../data/notify.dart';
 import '../theme.dart';
+import 'home.dart';
 import '../widgets.dart';
 import 'farewell.dart';
 import 'gate_input.dart';
-import 'reading.dart';
 
 /// 두루마리 보관함 (컷 13)
 class ArchiveScreen extends StatefulWidget {
@@ -78,12 +78,12 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 color: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: Palette.line)),
                 child: ListTile(
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ReadingScreen(profileId: p.id))),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HomeShell(profileId: p.id))),
                   title: Text(p.name.isEmpty ? '손님' : p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text(
                     '${p.birth.year}. ${p.birth.month}. ${p.birth.day} ${p.birth.lunar ? '음력' : '양력'} · '
                     '${p.birth.hour == null ? '시간 모름' : '${p.birth.hour}:${p.birth.minute.toString().padLeft(2, '0')}'} · ${p.placeLabel}\n'
-                    '무료 풀이 · 이야기책 ${store.openCount(p.id, year)}/5장 열림',
+                    '${store.allOpen(p.id, year) ? '전체 풀이 열림' : '무료 풀이 · 전체 풀이는 1,900원'}',
                   ),
                   isThreeLine: true,
                   trailing: PopupMenuButton<String>(

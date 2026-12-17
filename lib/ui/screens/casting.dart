@@ -6,9 +6,9 @@ import '../../billing/backend.dart';
 import '../../content/reading.dart';
 import '../../engine/saju.dart';
 import '../theme.dart';
+import 'home.dart';
 import '../widgets.dart';
 import 'gate_input.dart';
-import 'reading.dart';
 
 /// 사주 세우기 (컷 3 엽전 → 컷 4 오행 카드)
 class CastingScreen extends StatefulWidget {
@@ -93,7 +93,7 @@ class _CastingScreenState extends State<CastingScreen> {
             if (step == 2)
               FilledButton(
                 onPressed: () => Navigator.pushReplacement(
-                    context, MaterialPageRoute(builder: (_) => ReadingScreen(profileId: widget.profileId))),
+                    context, MaterialPageRoute(builder: (_) => HomeShell(profileId: widget.profileId))),
                 child: const Text('무이의 풀이 듣기'),
               ),
           ],

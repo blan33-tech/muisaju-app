@@ -1,143 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../billing/billing.dart';
-import '../../content/reading.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'farewell.dart';
 import 'gate_input.dart';
 import 'reading.dart';
-
-/// 무이의 이야기책: 다섯 장 탭 (컷 9, 1년 운세는 컷 10)
-class StorybookScreen extends StatefulWidget {
-  final String profileId;
-  final int initial;
-  const StorybookScreen({super.key, required this.profileId, this.initial = 0});
-  @override
-  State<StorybookScreen> createState() => _StorybookScreenState();
-}
-
-class _StorybookScreenState extends State<StorybookScreen> with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 5, vsync: this, initialIndex: widget.initial);
-  Map<String, String> prices = defaultPrices();
-  bool busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final p = await AppScope.of(context).billing.prices();
-      if (mounted) setState(() => prices = p);
-    });
-  }
-
-  Future<void> _buy(String productId, Chapter ch) async {
-    final s = AppScope.of(context);
-    final p = s.store.byId(widget.profileId)!;
-    final year = targetYearOf(DateTime.now());
-    final ok = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Palette.paper,
-      builder: (_) => PaywallSheet(
-        productId: productId,
-        price: prices[productId]!,
-        chapterTitle: productId == bundleProductId ? '다섯 장 모두' : ch.title,
-        fake: s.billing.isFake,
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => busy = true);
-    final out = await s.billing.buy(s.store, p, productId, year);
-    if (!mounted) return;
-    setState(() => busy = false);
-    final thanks = s.copy.dialogue('paywall_thanks').text;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(out.ok ? '$thanks${out.message != null ? '\n${out.message}' : ''}' : (out.message ?? '결제를 마치지 않았어요.')),
-    ));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = AppScope.of(context);
-    final rb = builderFor(context, widget.profileId);
-    final chapters = rb.chapters();
-    final year = rb.year;
-    final store = s.store;
-    final openCount = store.openCount(widget.profileId, year);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('무이의 이야기책'),
-        bottom: TabBar(
-          controller: _tabs,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          labelColor: Palette.red,
-          indicatorColor: Palette.red,
-          unselectedLabelColor: Palette.muted,
-          tabs: [
-            for (final ch in chapters)
-              Tab(
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text('${ch.key.index + 1} ${['성정', '재물', '인연', '이름', '1년 운세'][ch.key.index]}'),
-                  if (!store.isOpen(widget.profileId, ch.key, year))
-                    const Padding(padding: EdgeInsets.only(left: 3), child: Icon(Icons.lock_outline, size: 14)),
-                ]),
-              ),
-          ],
-        ),
-      ),
-      body: TabBarView(
-        controller: _tabs,
-        children: [
-          for (final ch in chapters)
-            PhoneFrame(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
-                children: [
-                  SceneImage(ch.scene, aspect: 16 / 10),
-                  const SizedBox(height: 10),
-                  Text('제${ch.key.index + 1}장', style: const TextStyle(color: Palette.red, fontWeight: FontWeight.w700)),
-                  Text(ch.title, style: serif.copyWith(fontSize: 24)),
-                  const SizedBox(height: 8),
-                  ...() {
-                    final open = store.isOpen(widget.profileId, ch.key, year);
-                    return [
-                      for (final b in ch.blocks) BlockView(b, open: open),
-                      if (!open)
-                        SealBox(
-                          chapter: ch,
-                          price: prices[ch.key.productId]!,
-                          bundlePrice: prices[bundleProductId]!,
-                          lockedCount: 5 - openCount,
-                          openedCount: openCount,
-                          busy: busy,
-                          onBuyOne: () => _buy(ch.key.productId, ch),
-                          onBuyAll: () => _buy(bundleProductId, ch),
-                        ),
-                    ];
-                  }(),
-                  const SizedBox(height: 20),
-                  if (ch.key.index < 4)
-                    FilledButton(
-                      onPressed: () => _tabs.animateTo(ch.key.index + 1),
-                      child: Text('다음 장: ${chapters[ch.key.index + 1].title} →'),
-                    )
-                  else
-                    FilledButton(
-                      onPressed: () => Navigator.push(
-                          context, MaterialPageRoute(builder: (_) => SummaryScreen(profileId: widget.profileId))),
-                      child: const Text('무이의 정리 듣기'),
-                    ),
-                  const Disclaimer(),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
 
 /// 결제 확인 (컷 12)
 class PaywallSheet extends StatelessWidget {
@@ -161,9 +28,8 @@ class PaywallSheet extends StatelessWidget {
             const SizedBox(height: 6),
             Text(chapterTitle, textAlign: TextAlign.center, style: serif.copyWith(fontSize: 20)),
             Text(price, textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, color: Palette.red, fontWeight: FontWeight.w700)),
-            if (productId == bundleProductId)
-              const Text('성정 · 재물 · 인연 · 이름 · 1년 운세 다섯 장 (장마다 990원 → 묶음 할인)',
-                  textAlign: TextAlign.center, style: TextStyle(color: Palette.muted, fontSize: 13)),
+            const Text('한 번 결제로 성정 · 재물 · 인연 · 이름 · 1년 운세 다섯 화가 모두 열려요',
+                textAlign: TextAlign.center, style: TextStyle(color: Palette.muted, fontSize: 13)),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),

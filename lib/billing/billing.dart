@@ -22,9 +22,7 @@ class PurchaseOutcome {
   const PurchaseOutcome(this.ok, this.opened, [this.message]);
 }
 
-List<ChapterKey> chaptersOfProduct(String productId) => productId == bundleProductId
-    ? ChapterKey.values
-    : [ChapterKey.values.firstWhere((k) => k.productId == productId)];
+List<ChapterKey> chaptersOfProduct(String productId) => ChapterKey.values;
 
 abstract class Billing {
   static Billing create() => (AppConfig.fakeBilling || kIsWeb) ? FakeBilling() : OneStoreBilling();
@@ -42,10 +40,7 @@ abstract class Billing {
 
 String won(int n) => '${n.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},')}원';
 
-Map<String, String> defaultPrices() => {
-      for (final k in ChapterKey.values) k.productId: won(chapterPriceKrw),
-      bundleProductId: won(bundlePriceKrw),
-    };
+Map<String, String> defaultPrices() => {fullProductId: won(fullPriceKrw)};
 
 /// 개발용: 돈이 나가지 않고 기기 안에서만 장을 연다
 class FakeBilling implements Billing {
@@ -90,7 +85,7 @@ class OneStoreBilling implements Billing {
   Future<void> _loadProducts() async {
     _init();
     if (_products.isNotEmpty) return;
-    final ids = [...ChapterKey.values.map((k) => k.productId), bundleProductId];
+    final ids = [fullProductId];
     final res = await _client.queryProductDetails(productIds: ids, productType: ProductType.inapp);
     for (final d in res.productDetailsList) {
       _products[d.productId] = d;
@@ -149,7 +144,7 @@ class OneStoreBilling implements Billing {
       targetYear: targetYear,
     );
     if (v.error == 'already') {
-      return const PurchaseOutcome(false, [], '이미 열린 장이라 결제는 3일 안에 자동으로 취소돼요.');
+      return const PurchaseOutcome(false, [], '이미 열린 풀이라 결제는 3일 안에 자동으로 취소돼요.');
     }
     if (v.error != null) {
       return const PurchaseOutcome(false, [], '결제 확인이 늦어지고 있어요. 잠시 뒤 보관함에서 "구매 복원"을 눌러 주세요.');

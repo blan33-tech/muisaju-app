@@ -1,0 +1,237 @@
+// 이야기책 블록 → 웹툰 컷(패널) 흐름으로 바꾼다.
+//
+// 연출 규칙
+// - 장마다 표지 컷(제N화)으로 시작한다.
+// - 제목 블록마다 새 장면 그림을 깔고, 내레이션 상자에 제목을 쓴다.
+// - 긴 해설은 문장 단위로 잘라 말풍선 여러 개로 나눈다. 한 컷에 말풍선은 세 개까지.
+// - 말풍선이 넘치면 무이의 얼굴을 크게 잡은 클로즈업 컷으로 이어 간다.
+// - '예를 들면'과 '무이의 한마디' 앞에는 손님의 짧은 대사를 넣어 대화처럼 흐르게 한다.
+// - 표·달력 같은 정보는 무이가 펼쳐 보이는 종이(정보 컷)로 넣는다.
+// - 잠긴 블록은 잠긴 컷이 되고, 화면에서는 이어진 잠긴 컷을 '봉인된 장면'으로 묶는다.
+import 'reading.dart';
+
+enum Speaker { mui, guest }
+
+class Bubble {
+  final Speaker who;
+  final String text;
+  final String expression;
+  const Bubble(this.who, this.text, {this.expression = 'calm'});
+}
+
+enum PanelKind { title, scene, closeUp, info }
+
+class Panel {
+  final PanelKind kind;
+  final String? scene; // 장면 그림 이름 (cut05, ep_p1 …)
+  final String? caption; // 내레이션 상자
+  final List<Bubble> bubbles;
+  final Block? info; // 정보 컷의 내용
+  final bool locked;
+  const Panel(this.kind, {this.scene, this.caption, this.bubbles = const [], this.info, this.locked = false});
+
+  /// 클로즈업 컷에 쓸 표정
+  String get expression => bubbles.isEmpty ? 'calm' : bubbles.first.expression;
+}
+
+class Episode {
+  final Chapter chapter;
+  final List<Panel> panels;
+  const Episode(this.chapter, this.panels);
+}
+
+/// 장마다 돌려 쓰는 장면 그림 (제목 블록에 장면이 지정되지 않았을 때)
+const Map<ChapterKey, List<String>> scenePool = {
+  ChapterKey.personality: ['cut09', 'ep_p1', 'ep_p2', 'ep_p3', 'ep_p4', 'ep_g1'],
+  ChapterKey.wealth: ['ep_w1', 'ep_w2', 'ep_w3', 'ep_g1'],
+  ChapterKey.relations: ['ep_r1', 'ep_r2', 'ep_r3', 'ep_g1'],
+  ChapterKey.name: ['ep_n1', 'ep_n2', 'ep_g1'],
+  ChapterKey.yearly: ['cut10', 'ep_y1', 'ep_y2', 'ep_y3'],
+};
+
+const Map<ChapterKey, String> coverScene = {
+  ChapterKey.personality: 'cut09',
+  ChapterKey.wealth: 'ep_w1',
+  ChapterKey.relations: 'ep_r1',
+  ChapterKey.name: 'ep_n1',
+  ChapterKey.yearly: 'cut10',
+};
+
+const _guestOnHeading = [
+  '그럼 이번엔 「{h}」 이야기인가요?',
+  '「{h}」… 그건 뭔가요?',
+  '저는 「{h}」 쪽이 어떤지 궁금해요.',
+  '「{h}」도 알려 주세요.',
+];
+const _guestOnExample = ['예를 들면요?', '조금 더 쉽게 말해 주실래요?', '어떤 느낌인지 그려지면 좋겠어요.'];
+const _guestOnAdvice = ['그럼 저는 어떻게 하면 좋을까요?', '제가 할 수 있는 건요?', '한마디만 해 주세요.'];
+
+/// 문장 단위로 잘라 말풍선 길이(대략 90자)에 맞게 묶는다.
+List<String> splitForBubbles(String text, {int max = 90}) {
+  final sentences = <String>[];
+  final re = RegExp(r'[^.?!…]+[.?!…]+["”’)]*\s*|[^.?!…]+$');
+  for (final m in re.allMatches(text)) {
+    final t = m.group(0)!.trim();
+    if (t.isNotEmpty) sentences.add(t);
+  }
+  if (sentences.isEmpty) return [text];
+  final out = <String>[];
+  var cur = '';
+  for (final s in sentences) {
+    if (cur.isEmpty) {
+      cur = s;
+    } else if (cur.length + s.length + 1 <= max) {
+      cur = '$cur $s';
+    } else {
+      out.add(cur);
+      cur = s;
+    }
+  }
+  if (cur.isNotEmpty) out.add(cur);
+  return out;
+}
+
+class EpisodeBuilder {
+  final Chapter ch;
+  final int seed;
+
+  /// 문구 파일의 guest_reactions (empathy_hit, curious, worried, relieved, happy, tale_lead)
+  final Map<String, List<String>> reactions;
+  EpisodeBuilder(this.ch, {this.seed = 0, this.reactions = const {}});
+
+  String _react(String kind, List<String> fallback) {
+    final l = reactions[kind];
+    return _pick(l == null || l.isEmpty ? fallback : l);
+  }
+
+  final _panels = <Panel>[];
+  final _bubbles = <Bubble>[];
+  String? _scene;
+  String? _caption;
+  bool _locked = false;
+  bool _hasImage = false;
+  int _pool = 0;
+  int _turn = 0;
+
+  String _pick(List<String> list) => list[(seed + _turn++) % list.length];
+
+  String _nextScene() {
+    final pool = scenePool[ch.key]!;
+    final s = pool[_pool % pool.length];
+    _pool++;
+    return s;
+  }
+
+  void _flush() {
+    if (_bubbles.isEmpty && _caption == null) {
+      _scene = null;
+      return;
+    }
+    final kind = _hasImage ? PanelKind.scene : PanelKind.closeUp;
+    _panels.add(Panel(kind, scene: _hasImage ? _scene : null, caption: _caption, bubbles: List.of(_bubbles), locked: _locked));
+    _bubbles.clear();
+    _caption = null;
+    _scene = null;
+    _hasImage = false;
+  }
+
+  void _startScene(String scene, {String? caption, required bool locked}) {
+    _flush();
+    _scene = scene;
+    _hasImage = true;
+    _caption = caption;
+    _locked = locked;
+  }
+
+  void _say(Bubble b, {required bool locked}) {
+    if (locked != _locked || _bubbles.length >= 3) {
+      _flush();
+      _locked = locked;
+    }
+    _bubbles.add(b);
+  }
+
+  Episode build() {
+    _panels.add(Panel(PanelKind.title, scene: coverScene[ch.key], caption: '제${ch.key.index + 1}화'));
+    var headings = 0;
+    for (final b in ch.blocks) {
+      switch (b.kind) {
+        case BlockKind.heading:
+          _startScene(b.scene ?? _nextScene(), caption: b.text, locked: b.locked);
+          if (headings++ % 2 == 1) {
+            _bubbles.add(Bubble(Speaker.guest, _pick(_guestOnHeading).replaceAll('{h}', b.text)));
+          }
+        case BlockKind.dialogue:
+          for (final t in splitForBubbles(b.text, max: 110)) {
+            _say(Bubble(Speaker.mui, t, expression: b.expression), locked: b.locked);
+          }
+        case BlockKind.paragraph:
+          for (final t in splitForBubbles(b.text)) {
+            _say(Bubble(Speaker.mui, t, expression: 'calm'), locked: b.locked);
+          }
+        case BlockKind.example:
+          _startScene('ep_g1', caption: '예를 들면', locked: b.locked);
+          _bubbles.add(Bubble(Speaker.guest, _react('curious', _guestOnExample)));
+          for (final t in splitForBubbles(b.text, max: 100)) {
+            _say(Bubble(Speaker.mui, t, expression: 'smile'), locked: b.locked);
+          }
+        case BlockKind.advice:
+          _flush();
+          _locked = b.locked;
+          _caption = '무이의 한마디';
+          _bubbles.add(Bubble(Speaker.guest, _pick(_guestOnAdvice)));
+          for (final t in splitForBubbles(b.text, max: 100)) {
+            _say(Bubble(Speaker.mui, t, expression: 'wink'), locked: b.locked);
+          }
+        case BlockKind.empathy:
+          _startScene('ep_g1', caption: '이런 적 있지요?', locked: b.locked);
+          for (final t in b.text.split('\n')) {
+            _say(Bubble(Speaker.mui, t, expression: 'wink'), locked: b.locked);
+          }
+          _say(Bubble(Speaker.guest, _react('empathy_hit', const ['맞아요… 딱 저예요.'])), locked: b.locked);
+        case BlockKind.tale:
+          final lines = b.text.split('\n');
+          _startScene(_nextScene(), caption: '예전 손님 이야기', locked: b.locked);
+          for (var i = 0; i < lines.length; i++) {
+            _say(Bubble(Speaker.mui, lines[i], expression: i == lines.length - 1 ? 'smile' : 'calm'), locked: b.locked);
+            if (i == 1 && lines.length > 2) {
+              _say(Bubble(Speaker.guest, _react('tale_lead', const ['그래서요?'])), locked: b.locked);
+            }
+          }
+        case BlockKind.comfort:
+          _flush();
+          _locked = b.locked;
+          _say(Bubble(Speaker.mui, b.text, expression: 'smile'), locked: b.locked);
+          _say(Bubble(Speaker.guest, _react('relieved', const ['왠지 위로가 되네요.'])), locked: b.locked);
+        case BlockKind.facts:
+        case BlockKind.months:
+        case BlockKind.note:
+          _flush();
+          _panels.add(Panel(PanelKind.info, info: b, locked: b.locked));
+      }
+    }
+    _flush();
+    return Episode(ch, _panels);
+  }
+}
+
+/// 화면에 그릴 단위: 컷 하나, 또는 이어진 잠긴 컷 묶음
+class PanelGroup {
+  final List<Panel> panels;
+  final bool sealed;
+  const PanelGroup(this.panels, this.sealed);
+}
+
+/// 잠긴 컷이 이어지면 하나의 '봉인된 장면'으로 묶는다. 열린 장이면 묶지 않는다.
+List<PanelGroup> groupPanels(List<Panel> panels, {required bool open}) {
+  final out = <PanelGroup>[];
+  for (final p in panels) {
+    final sealed = p.locked && !open;
+    if (sealed && out.isNotEmpty && out.last.sealed) {
+      out.last.panels.add(p);
+    } else {
+      out.add(PanelGroup([p], sealed));
+    }
+  }
+  return out;
+}

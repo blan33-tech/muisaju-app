@@ -3,7 +3,7 @@
 // 무료/유료 원칙 (사용자 요청: 무료로 최대한 많이 보여 주기)
 // - 무료: 팔자표, 오행 그래프, 신강·신약과 용신 판정, 대운 흐름, 오늘의 운세(매일),
 //         다섯 장 모두의 도입 대사 + 핵심 요약 + 첫 문단, 용신 개운법, 배우자 자리, 이름 소리표, 월별 한 단어
-// - 유료(장별 990원 / 묶음 3,900원): 각 장의 나머지 문단, 무이의 비유(예를 들면), 한마디,
+// - 유료(한 번 결제 1,900원으로 다섯 장 모두): 각 장의 나머지 문단, 무이의 비유(예를 들면), 한마디,
 //         재물·인연이 트이는 대운 시기, 별명 첫소리, 달마다 풀이와 '힘이 실리는 달/쉬어 갈 달'
 import '../engine/analysis.dart';
 import '../engine/constants.dart';
@@ -12,16 +12,11 @@ import 'copy.dart';
 
 enum ChapterKey { personality, wealth, relations, name, yearly }
 
-extension ChapterKeyX on ChapterKey {
-  /// 원스토어 상품 ID
-  String get productId => 'chapter_$name';
-}
+/// 원스토어 상품: 한 번 결제로 그 손님의 다섯 장(1년 운세는 결제한 해)이 모두 열린다 (2026-12-17 사용자 결정)
+const String fullProductId = 'reading_full';
+const int fullPriceKrw = 1900;
 
-const String bundleProductId = 'storybook_bundle';
-const int chapterPriceKrw = 990;
-const int bundlePriceKrw = 3900;
-
-enum BlockKind { dialogue, heading, paragraph, example, advice, facts, months, note }
+enum BlockKind { dialogue, heading, paragraph, example, advice, facts, months, note, empathy, tale, comfort }
 
 class Block {
   final BlockKind kind;
@@ -30,12 +25,16 @@ class Block {
   final bool locked;
   final List<(String, String)> facts;
   final List<MonthInfo> months;
+
+  /// 제목 블록에서 이어질 장면 그림 (웹툰 연출용, 없으면 장의 그림을 돌려 씀)
+  final String? scene;
   const Block(this.kind, this.text,
-      {this.expression = 'calm', this.locked = false, this.facts = const [], this.months = const []});
+      {this.expression = 'calm', this.locked = false, this.facts = const [], this.months = const [], this.scene});
 }
 
 class MonthInfo {
   final int index; // 0 = 인월(양력 2월 무렵)
+  final int solarYear; // 그달이 시작하는 양력 연도
   final int solarMonth; // 대략 양력 월
   final String ganji;
   final String tenGod;
@@ -43,7 +42,7 @@ class MonthInfo {
   final String text;
   final String? mark; // 'good' | 'rest' | null
   final String? markNote;
-  const MonthInfo(this.index, this.solarMonth, this.ganji, this.tenGod, this.keyword, this.text, this.mark, this.markNote);
+  const MonthInfo(this.index, this.solarYear, this.solarMonth, this.ganji, this.tenGod, this.keyword, this.text, this.mark, this.markNote);
 }
 
 class Chapter {
@@ -127,17 +126,27 @@ class ReadingBuilder {
       [for (final l in lines) Block(BlockKind.dialogue, f(l.text), expression: l.expression)];
 
   /// summary(무료) + detail[0](무료) + 나머지 detail·example·advice(유료)
-  List<Block> _story(Map<String, dynamic> m, {String? heading, String? exampleOverride}) {
+  List<Block> _story(Map<String, dynamic> m, {String? heading, String? exampleOverride, String? scene}) {
     final detail = (m['detail'] as List?)?.cast<String>() ?? const [];
     return [
-      if (heading != null) Block(BlockKind.heading, f(heading)),
+      if (heading != null) Block(BlockKind.heading, f(heading), scene: scene),
       if (m['summary'] != null) Block(BlockKind.dialogue, f(m['summary']), expression: m['expression'] ?? 'calm'),
+      ..._empathy(m),
       if (detail.isNotEmpty) Block(BlockKind.paragraph, f(detail.first)),
       for (final p in detail.skip(1)) Block(BlockKind.paragraph, f(p), locked: true),
       if ((exampleOverride ?? m['example']) != null)
         Block(BlockKind.example, f(exampleOverride ?? m['example']), locked: true),
+      if (m['tale'] is List) Block(BlockKind.tale, (m['tale'] as List).map((t) => f(t as String)).join('\n'), locked: true),
       if (m['advice'] != null) Block(BlockKind.advice, f(m['advice']), locked: true),
+      if (m['comfort'] != null) Block(BlockKind.comfort, f(m['comfort']), expression: 'smile'),
     ];
+  }
+
+  /// '이런 적 있지요?' 공감 대사 (무료). 줄마다 말풍선 하나.
+  List<Block> _empathy(Map<String, dynamic> m) {
+    final e = (m['empathy'] as List?)?.cast<String>();
+    if (e == null || e.isEmpty) return const [];
+    return [Block(BlockKind.empathy, e.map(f).join('\n'), expression: 'wink')];
   }
 
   String _firstSentence(String s) {
@@ -197,19 +206,20 @@ class ReadingBuilder {
     final ordered = elements.toList()..sort((p, q) => saju.weighted[q]!.compareTo(saju.weighted[p]!));
     final blocks = <Block>[
       ..._intro(c.chapterIntro('ilgan')),
-      ..._story(ilgan, heading: ilgan['label']),
+      ..._story(ilgan, heading: ilgan['label'], scene: 'ep_p1'),
       ..._intro(c.chapterIntro('ohaeng')),
       for (final e in ordered) ...[
-        Block(BlockKind.heading, '${b['ohaeng'][e.name]['label']}'),
+        Block(BlockKind.heading, '${b['ohaeng'][e.name]['label']}', scene: e == ordered.first ? 'ep_p2' : null),
         Block(BlockKind.dialogue, f(ohaengCopy(e)['summary']), expression: ohaengCopy(e)['expression']),
+        if (e == ordered.first || e == ordered.last) ..._empathy(ohaengCopy(e)),
         for (final p in (ohaengCopy(e)['detail'] as List).cast<String>()) Block(BlockKind.paragraph, f(p), locked: true),
         Block(BlockKind.example, f(ohaengCopy(e)['example']), locked: true),
         Block(BlockKind.advice, f(ohaengCopy(e)['advice']), locked: true),
       ],
       ..._intro(c.chapterIntro('strength')),
-      ..._story(strengthCopy, heading: strengthCopy['label']),
+      ..._story(strengthCopy, heading: strengthCopy['label'], scene: 'ep_p3'),
       ..._intro(c.chapterIntro('yongsin')),
-      Block(BlockKind.heading, '손님의 보약, ${elementPlain[a.yongsin]} 기운'),
+      Block(BlockKind.heading, '손님의 보약, ${elementPlain[a.yongsin]} 기운', scene: 'ep_p4'),
       Block(BlockKind.dialogue, f(yongCopy['text']), expression: yongCopy['expression']),
       Block(BlockKind.facts, '', facts: [
         ('색', yongCopy['color']),
@@ -258,8 +268,8 @@ class ReadingBuilder {
 
     final blocks = <Block>[
       ..._intro(c.lines(w['intro'] as List)),
-      ..._story(t, heading: t['label']),
-      Block(BlockKind.heading, '돈을 만들고, 쥐고, 지키는 기운'),
+      ..._story(t, heading: t['label'], scene: 'ep_w1'),
+      Block(BlockKind.heading, '돈을 만들고, 쥐고, 지키는 기운', scene: 'ep_w3'),
       Block(BlockKind.facts, '', facts: [
         ('재주 (식신·상관)', '$sik개'),
         ('재물 (편재·정재)', '$jae개'),
@@ -269,7 +279,7 @@ class ReadingBuilder {
       sipsinBlock('편재'),
       sipsinBlock(saju.tenGodCount['식신']! >= saju.tenGodCount['상관']! ? '식신' : '상관'),
       if (bi >= 2) sipsinBlock('겁재'),
-      Block(BlockKind.heading, '재물이 트이는 때'),
+      Block(BlockKind.heading, '재물이 트이는 때', scene: 'ep_w2'),
       Block(
         BlockKind.dialogue,
         periods.isEmpty
@@ -310,10 +320,10 @@ class ReadingBuilder {
 
     final blocks = <Block>[
       ..._intro(c.lines(r['intro'] as List)),
-      Block(BlockKind.heading, '배우자 자리 (일지 ${branchHanja[saju.day.branch]})'),
+      Block(BlockKind.heading, '배우자 자리 (일지 ${branchHanja[saju.day.branch]})', scene: 'ep_r2'),
       Block(BlockKind.dialogue, f(palace), expression: 'smile'),
-      ..._story(s, heading: '짝의 별, $star'),
-      Block(BlockKind.heading, r['friends_title']),
+      ..._story(s, heading: '짝의 별, $star', scene: 'ep_r1'),
+      Block(BlockKind.heading, r['friends_title'], scene: 'ep_g1'),
       Block(BlockKind.dialogue, f(b['sipsin']['비견']['basic']), expression: 'calm'),
       group('비견', '겁재', a.groupCount(0)),
       Block(BlockKind.example, f(b['sipsin']['비견']['example']), locked: true),
@@ -321,7 +331,7 @@ class ReadingBuilder {
       Block(BlockKind.dialogue, f(b['sipsin']['정인']['basic']), expression: 'calm'),
       group(saju.tenGodCount['정인']! >= saju.tenGodCount['편인']! ? '정인' : '편인', '', a.groupCount(4)),
       Block(BlockKind.example, f(b['sipsin']['정인']['example']), locked: true),
-      Block(BlockKind.heading, '인연이 다가오는 때'),
+      Block(BlockKind.heading, '인연이 다가오는 때', scene: 'ep_r3'),
       Block(
         BlockKind.dialogue,
         periods.isEmpty ? f(r['flow_none']) : '앞으로의 대운 가운데 짝의 별이 들어오는 때가 ${periods.split(', ').length}번 보여요.',
@@ -360,7 +370,7 @@ class ReadingBuilder {
       blocks.add(Block(BlockKind.dialogue, f(n['need_name']), expression: 'calm'));
     } else {
       final els = chars.map((ch) => soundElement(ch)!).toList();
-      blocks.add(Block(BlockKind.heading, '$displayName, 소리의 오행'));
+      blocks.add(Block(BlockKind.heading, '$displayName, 소리의 오행', scene: 'ep_n1'));
       blocks.add(Block(BlockKind.facts, '', facts: [
         for (var i = 0; i < chars.length; i++) (chars[i], '${elementPlain[els[i]]} (${elementHanja[els[i]]})'),
       ]));
@@ -368,7 +378,7 @@ class ReadingBuilder {
       final verdict = els.contains(a.yongsin) ? 'helps' : (overflow * 2 >= els.length ? 'clashes' : 'neutral');
       final v = Map<String, dynamic>.from(n['verdict'][verdict]);
       v['summary'] = fill(v['summary'], {'yong': elementPlain[a.yongsin]!});
-      blocks.addAll(_story(v, heading: '사주와의 어울림'));
+      blocks.addAll(_story(v, heading: '사주와의 어울림', scene: 'ep_n2'));
 
       // 소리 흐름
       String? flowGood;
@@ -408,9 +418,10 @@ class ReadingBuilder {
       final marks = x['month_marks'];
       final good = p.stemElement == a.yongsin || p.branchElement == a.yongsin;
       final rest = !good && (p.stemElement == a.gisin && p.branchElement == a.gisin);
-      final solarMonth = list[i].startsAt.toUtc().add(const Duration(hours: 9)).month;
+      final start = list[i].startsAt.toUtc().add(const Duration(hours: 9));
+      final solarMonth = start.month;
       out.add(MonthInfo(
-        i, solarMonth, '${p.ko}월', tg, m['keyword'], m['text'],
+        i, start.year, solarMonth, '${p.ko}월', tg, m['keyword'], m['text'],
         good ? 'good' : (rest ? 'rest' : null),
         good
             ? fill(marks['good_note'], {'yong': elementPlain[a.yongsin]!})
@@ -424,8 +435,8 @@ class ReadingBuilder {
     final y = yearlyCopy;
     final blocks = <Block>[
       ..._intro(c.chapterIntro('yearly')),
-      ..._story(y, heading: '${yearGanjiKo(year)} (${yearPillarOf(year).hanja}) · ${a.yearTenGod(year)}의 해'),
-      Block(BlockKind.heading, '열두 달의 바람'),
+      ..._story(y, heading: '${yearGanjiKo(year)} (${yearPillarOf(year).hanja}) · ${a.yearTenGod(year)}의 해', scene: 'ep_y3'),
+      Block(BlockKind.heading, '열두 달의 바람', scene: 'ep_y1'),
       Block(BlockKind.dialogue, '달을 누르면 그달의 풀이가 펼쳐져요. 한 단어는 누구나 볼 수 있고, 달마다 풀이는 봉인을 풀면 보여요.'),
       Block(BlockKind.months, '', months: months()),
     ];

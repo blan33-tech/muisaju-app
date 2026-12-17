@@ -8,11 +8,10 @@ import '../../engine/calendar.dart';
 import '../../engine/constants.dart';
 import '../../engine/saju.dart';
 import '../theme.dart';
+import 'home.dart';
 import '../widgets.dart';
 import 'archive.dart';
 import 'casting.dart';
-import 'reading.dart';
-import 'today.dart';
 
 /// 입장 · 신당 대문 (컷 1)
 class GateScreen extends StatelessWidget {
@@ -45,13 +44,13 @@ class GateScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 if (me != null) ...[
                   FilledButton(
-                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TodayScreen(profileId: me.id))),
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HomeShell(profileId: me.id, initialTab: 1))),
                     child: Text('$name님 오늘의 운세'),
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton(
                     style: OutlinedButton.styleFrom(foregroundColor: Palette.paper),
-                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ReadingScreen(profileId: me.id))),
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HomeShell(profileId: me.id))),
                     child: const Text('내 사주 다시 보기'),
                   ),
                 ] else

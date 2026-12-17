@@ -30,7 +30,8 @@ class SceneImage extends StatelessWidget {
         aspectRatio: aspect,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
-          child: Image.asset('assets/images/scenes/$cut.jpg', fit: BoxFit.cover, alignment: const Alignment(0, -0.35), semanticLabel: '무이 장면'),
+          child: Image.asset('assets/images/scenes/$cut.jpg', fit: BoxFit.cover, alignment: const Alignment(0, -0.35), semanticLabel: '무이 장면',
+              errorBuilder: (_, _, _) => Image.asset('assets/images/scenes/cut09.jpg', fit: BoxFit.cover, alignment: const Alignment(0, -0.35))),
         ),
       );
 }
@@ -241,6 +242,11 @@ class BlockView extends StatelessWidget {
         );
       case BlockKind.months:
         return MonthGrid(months: b.months, open: open);
+      case BlockKind.empathy:
+      case BlockKind.comfort:
+        return Column(children: [for (final l in b.text.split('\n')) MuiSays(l, expression: b.expression)]);
+      case BlockKind.tale:
+        return _Card(title: '예전 손님 이야기', text: b.text.replaceAll('\n', '\n\n'), color: Palette.paper2);
     }
   }
 }
@@ -276,7 +282,8 @@ class _MonthGridState extends State<MonthGrid> {
   int? sel;
   @override
   Widget build(BuildContext context) {
-    final nowMonth = DateTime.now().month;
+    final now = DateTime.now();
+    bool isNow(MonthInfo x) => x.solarYear == now.year && x.solarMonth == now.month;
     final m = sel == null ? null : widget.months[sel!];
     return Column(children: [
       GridView.count(
@@ -292,7 +299,7 @@ class _MonthGridState extends State<MonthGrid> {
               color: sel == x.index ? Palette.paper3 : Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: x.solarMonth == nowMonth ? Palette.red : Palette.line, width: x.solarMonth == nowMonth ? 2 : 1),
+                side: BorderSide(color: isNow(x) ? Palette.red : Palette.line, width: isNow(x) ? 2 : 1),
               ),
               child: InkWell(
                 borderRadius: BorderRadius.circular(10),
@@ -300,7 +307,7 @@ class _MonthGridState extends State<MonthGrid> {
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Text('${x.solarMonth}월', style: const TextStyle(fontSize: 13, color: Palette.muted)),
+                    Text('${x.solarYear}년 ${x.solarMonth}월', style: const TextStyle(fontSize: 12, color: Palette.muted)),
                     Text(x.keyword, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                     if (widget.open && x.mark != null)
                       Text(x.mark == 'good' ? '◎' : '△',
@@ -318,7 +325,7 @@ class _MonthGridState extends State<MonthGrid> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: Palette.line)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${m.solarMonth}월 무렵 · ${m.ganji} · ${m.tenGod}', style: serif.copyWith(fontSize: 16)),
+            Text('${m.solarYear}년 ${m.solarMonth}월 무렵 · ${m.ganji} · ${m.tenGod}', style: serif.copyWith(fontSize: 16)),
             const SizedBox(height: 6),
             if (widget.open) ...[
               Text(m.text, style: const TextStyle(height: 1.7)),
@@ -343,64 +350,38 @@ class _MonthGridState extends State<MonthGrid> {
   }
 }
 
-/// 장 하나의 봉인 상자 (가격 버튼 포함)
+/// 봉인 상자: 한 번 결제로 다섯 화 모두 열기
 class SealBox extends StatelessWidget {
   final Chapter chapter;
   final String price;
-  final String bundlePrice;
-  final int lockedCount;
-  final int openedCount;
-  final VoidCallback onBuyOne;
-  final VoidCallback onBuyAll;
+  final VoidCallback onBuy;
   final bool busy;
-  const SealBox({
-    super.key, required this.chapter, required this.price, required this.bundlePrice, required this.lockedCount,
-    required this.openedCount, required this.onBuyOne, required this.onBuyAll, this.busy = false,
-  });
+  const SealBox({super.key, required this.chapter, required this.price, required this.onBuy, this.busy = false});
 
   @override
-  Widget build(BuildContext context) {
-    final cheaperSingles = lockedCount * chapterPriceKrw < bundlePriceKrw;
-    return Container(
-      margin: const EdgeInsets.only(top: 18),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Palette.night,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          const Icon(Icons.lock_outline, color: Palette.gold, size: 20),
-          const SizedBox(width: 6),
-          Text('봉인된 이야기 ${chapter.blocks.where((b) => b.locked).length}군데', style: serif.copyWith(color: Palette.paper, fontSize: 16)),
-        ]),
-        const SizedBox(height: 8),
-        Text(chapter.teaser, style: const TextStyle(color: Palette.paper, height: 1.6)),
-        const SizedBox(height: 14),
-        FilledButton(
-          onPressed: busy ? null : onBuyOne,
-          child: Text('이 장만 열기 · $price'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          onPressed: busy ? null : onBuyAll,
-          style: OutlinedButton.styleFrom(foregroundColor: Palette.paper, side: const BorderSide(color: Palette.gold)),
-          child: Text('다섯 장 모두 열기 · $bundlePrice'),
-        ),
-        if (openedCount > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              cheaperSingles
-                  ? '이미 $openedCount장을 여셨어요. 남은 $lockedCount장은 따로 여는 게 더 싸요 (${won(lockedCount * chapterPriceKrw)}).'
-                  : '이미 연 장이 있어도 묶음은 $bundlePrice 그대로예요.',
-              style: const TextStyle(color: Palette.line, fontSize: 12.5),
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 18),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: Palette.night, borderRadius: BorderRadius.circular(14)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Icon(Icons.lock_outline, color: Palette.gold, size: 20),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text('이 화에 봉인된 이야기 ${chapter.blocks.where((b) => b.locked).length}군데',
+                  style: serif.copyWith(color: Palette.paper, fontSize: 16)),
             ),
+          ]),
+          const SizedBox(height: 8),
+          Text(chapter.teaser, style: const TextStyle(color: Palette.paper, height: 1.6)),
+          const SizedBox(height: 14),
+          FilledButton(
+            onPressed: busy ? null : onBuy,
+            child: Text('한 번에 다섯 화 모두 열기 · $price'),
           ),
-        const SizedBox(height: 6),
-        const Text('한 번 열면 보관함에서 언제든 다시 볼 수 있어요. 1년 운세는 그해 것만 열려요.',
-            style: TextStyle(color: Palette.line, fontSize: 12)),
-      ]),
-    );
-  }
+          const SizedBox(height: 6),
+          const Text('한 번만 결제하면 이 손님의 풀이가 모두 열리고, 보관함에서 언제든 다시 볼 수 있어요. 1년 운세는 결제한 해의 것이 열려요.',
+              style: TextStyle(color: Palette.line, fontSize: 12)),
+        ]),
+      );
 }
