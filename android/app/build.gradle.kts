@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "kr.muisaju.app"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
