@@ -1,0 +1,57 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:muisaju/content/copy.dart';
+import 'package:muisaju/content/reading.dart';
+import 'package:muisaju/engine/saju.dart';
+
+void main() {
+  setUpAll(() {
+    Copy.setForTest(Copy(
+      jsonDecode(File('assets/copy/yeonhwa_copy.json').readAsStringSync()),
+      jsonDecode(File('assets/copy/mui_extra.json').readAsStringSync()),
+    ));
+  });
+
+  test('무작위 2천 명: 다섯 장이 모두 만들어지고 자리 표시가 남지 않는다', () {
+    final r = Random(7);
+    final names = ['김하늘', '이도윤', '박서연', '손님', '', '최민준', '정지우'];
+    for (var i = 0; i < 2000; i++) {
+      final s = calculateSaju(BirthInput(
+        year: 1930 + r.nextInt(90), month: 1 + r.nextInt(12), day: 1 + r.nextInt(28),
+        hour: r.nextBool() ? r.nextInt(24) : null, minute: r.nextInt(60),
+        gender: r.nextBool() ? Gender.male : Gender.female,
+      ));
+      final rb = ReadingBuilder(Copy.instance, s, name: names[i % names.length], year: 2027);
+      final chs = rb.chapters();
+      expect(chs.length, 5);
+      final texts = <String>[
+        for (final ch in chs) ...[ch.title, ch.recap, ch.exampleLine, ch.teaser,
+          for (final bl in ch.blocks) ...[bl.text, for (final f in bl.facts) '${f.$1}${f.$2}', for (final m in bl.months) m.text + m.keyword + (m.markNote ?? '')]],
+        ...rb.free().shortVersion,
+        rb.free().yongsinText,
+        for (final l in rb.summaryPanels(allPaid: false)) l.text,
+        rb.today(DateTime(2026, 12, 16)).text,
+        rb.threeGifts().strength, rb.threeGifts().caution, rb.threeGifts().yearNote,
+      ];
+      for (final t in texts) {
+        expect(t.contains(RegExp(r'\{[a-z_]+\}')), isFalse, reason: t);
+      }
+      for (final ch in chs) {
+        expect(ch.blocks.any((b) => b.locked) || ch.key == ChapterKey.name, isTrue, reason: '${ch.key} 유료 부분 없음');
+        expect(ch.blocks.any((b) => !b.locked), isTrue);
+      }
+      expect(rb.months().length, 12);
+    }
+  });
+
+  test('발음오행: 김(ㄱ)=목, 하(ㅎ)=토, 늘(ㄴ)=화, 민(ㅁ)=수, 수(ㅅ)=금', () {
+    expect(ReadingBuilder.soundElement('김')!.name, 'wood');
+    expect(ReadingBuilder.soundElement('하')!.name, 'earth');
+    expect(ReadingBuilder.soundElement('늘')!.name, 'fire');
+    expect(ReadingBuilder.soundElement('민')!.name, 'water');
+    expect(ReadingBuilder.soundElement('수')!.name, 'metal');
+  });
+}

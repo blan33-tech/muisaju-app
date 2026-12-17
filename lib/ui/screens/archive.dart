@@ -1,0 +1,169 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../content/reading.dart';
+import '../../data/notify.dart';
+import '../theme.dart';
+import '../widgets.dart';
+import 'farewell.dart';
+import 'gate_input.dart';
+import 'reading.dart';
+
+/// 두루마리 보관함 (컷 13)
+class ArchiveScreen extends StatefulWidget {
+  const ArchiveScreen({super.key});
+  @override
+  State<ArchiveScreen> createState() => _ArchiveScreenState();
+}
+
+class _ArchiveScreenState extends State<ArchiveScreen> {
+  bool busy = false;
+
+  void _snack(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+
+  Future<void> _restore() async {
+    final s = AppScope.of(context);
+    setState(() => busy = true);
+    final n = await s.billing.restore(s.store, targetYearOf(DateTime.now()));
+    if (!mounted) return;
+    setState(() => busy = false);
+    _snack(s.billing.isFake ? '개발용 결제 모드라 복원할 구매가 없어요.' : '열린 장 $n개를 확인했어요.');
+  }
+
+  Future<void> _export() async {
+    final code = AppScope.of(context).store.exportProfiles();
+    await Clipboard.setData(ClipboardData(text: code));
+    if (mounted) _snack('프로필 코드를 복사했어요. 새 기기에서 "프로필 가져오기"에 붙여 넣어 주세요.');
+  }
+
+  Future<void> _import() async {
+    final c = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('프로필 가져오기'),
+        content: TextField(controller: c, maxLines: 4, decoration: const InputDecoration(hintText: '복사해 둔 코드를 붙여 넣으세요')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
+          FilledButton(onPressed: () => Navigator.pop(context, c.text), child: const Text('가져오기')),
+        ],
+      ),
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    try {
+      final n = await AppScope.of(context).store.importProfiles(code);
+      _snack('손님 $n명을 가져왔어요.');
+    } catch (_) {
+      _snack('코드를 읽지 못했어요. 다시 복사해 주세요.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final store = s.store;
+    final year = targetYearOf(DateTime.now());
+    return Scaffold(
+      appBar: AppBar(title: const Text('두루마리 보관함')),
+      body: PhoneFrame(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
+          children: [
+            const SceneImage('cut13', aspect: 16 / 9),
+            MuiSays(s.copy.dialogue('archive_saved').text, expression: 'smile'),
+            const SizedBox(height: 8),
+            for (final p in store.profiles)
+              Card(
+                elevation: 0,
+                color: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: Palette.line)),
+                child: ListTile(
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ReadingScreen(profileId: p.id))),
+                  title: Text(p.name.isEmpty ? '손님' : p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    '${p.birth.year}. ${p.birth.month}. ${p.birth.day} ${p.birth.lunar ? '음력' : '양력'} · '
+                    '${p.birth.hour == null ? '시간 모름' : '${p.birth.hour}:${p.birth.minute.toString().padLeft(2, '0')}'} · ${p.placeLabel}\n'
+                    '무료 풀이 · 이야기책 ${store.openCount(p.id, year)}/5장 열림',
+                  ),
+                  isThreeLine: true,
+                  trailing: PopupMenuButton<String>(
+                    onSelected: (v) async {
+                      if (v == 'edit') {
+                        Navigator.push(context, MaterialPageRoute(builder: (_) => InputScreen(editing: p)));
+                      } else if (v == 'delete') {
+                        await store.remove(p.id);
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'edit', child: Text('정보 고치기')),
+                      PopupMenuItem(value: 'delete', child: Text('지우기')),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InputScreen())),
+              icon: const Icon(Icons.add),
+              label: const Text('새 손님 사주 보기'),
+            ),
+            const SectionTitle('관리'),
+            ListTile(
+              leading: const Icon(Icons.restore),
+              title: const Text('원스토어 구매 복원'),
+              enabled: !busy,
+              onTap: _restore,
+            ),
+            ListTile(leading: const Icon(Icons.upload_outlined), title: const Text('프로필 내보내기 (기기 바꿀 때)'), onTap: _export),
+            ListTile(leading: const Icon(Icons.download_outlined), title: const Text('프로필 가져오기'), onTap: _import),
+            ListTile(
+              leading: const Icon(Icons.notifications_none),
+              title: const Text('아침 운세 알림 설정'),
+              subtitle: Text(store.notifyHour == null ? '꺼짐' : '매일 오전 ${store.notifyHour}시'),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FarewellScreen(settingsOnly: true))),
+            ),
+            const Disclaimer('익명으로 결제 내역만 서버에 남아요. 앱을 지우면 다른 기기에서 복원이 어려울 수 있으니 프로필 코드를 꼭 보관해 주세요.'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 알림 시간 고르기 (작별 화면과 보관함에서 같이 씀)
+class NotifyPicker extends StatelessWidget {
+  const NotifyPicker({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: Palette.line)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('매일 아침 오늘의 운세 알림'),
+          value: store.notifyHour != null,
+          onChanged: (on) async {
+            if (on) await DailyNotifier.requestPermission();
+            await store.setNotifyHour(on ? 8 : null);
+            await DailyNotifier.reschedule(store);
+          },
+        ),
+        if (store.notifyHour != null)
+          Wrap(spacing: 8, children: [
+            for (final h in [7, 8, 9])
+              ChoiceChip(
+                label: Text('오전 $h:00'),
+                selected: store.notifyHour == h,
+                onSelected: (_) async {
+                  await store.setNotifyHour(h);
+                  await DailyNotifier.reschedule(store);
+                },
+              ),
+          ]),
+        const Text('인터넷 없이 기기 안에서 울리는 알림이에요.', style: TextStyle(fontSize: 12.5, color: Palette.muted)),
+      ]),
+    );
+  }
+}

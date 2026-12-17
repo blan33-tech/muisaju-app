@@ -1,0 +1,21 @@
+# GitHub에 올리면 푸시할 때마다 안드로이드 APK를 만들어 Actions 결과물로 올려 준다.
+name: build-apk
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, flutter-version: '3.50.3' }
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build apk --release --dart-define=FAKE_BILLING=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: muisaju-apk
+          path: build/app/outputs/flutter-apk/app-release.apk

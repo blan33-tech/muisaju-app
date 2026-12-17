@@ -1,0 +1,39 @@
+name: muisaju
+description: "무이의 사주 신당 - 오프라인 사주풀이 앱 (원스토어)"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_local_notifications: ^23.2.0
+  flutter_onestore_inapp: ^0.4.3
+  material_ui: ^1.1.0
+  shared_preferences: ^2.5.6
+  supabase_flutter: ^2.18.5
+  timezone: ^0.11.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/copy/
+    - assets/images/scenes/
+    - assets/images/mui/
+  fonts:
+    - family: NotoSansKR
+      fonts:
+        - asset: assets/fonts/NotoSansKR-Regular.ttf
+        - asset: assets/fonts/NotoSansKR-Bold.ttf
+          weight: 700
+    - family: NotoSerifKR
+      fonts:
+        - asset: assets/fonts/NotoSerifKR-SemiBold.ttf
+          weight: 600

@@ -1,0 +1,264 @@
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../content/copy.dart';
+import '../../data/store.dart';
+import '../../engine/calendar.dart';
+import '../../engine/constants.dart';
+import '../../engine/saju.dart';
+import '../theme.dart';
+import '../widgets.dart';
+import 'archive.dart';
+import 'casting.dart';
+import 'reading.dart';
+import 'today.dart';
+
+/// 입장 · 신당 대문 (컷 1)
+class GateScreen extends StatelessWidget {
+  const GateScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final store = s.store;
+    final me = store.profiles.isEmpty ? null : store.profiles.last;
+    final seed = Random().nextInt(100);
+    final line = me == null ? s.copy.dialogue('greeting_first', seed: seed) : s.copy.dialogue('greeting_return', seed: seed);
+    final name = (me?.name.trim().isEmpty ?? true) ? '손님' : me!.name.trim();
+    return Scaffold(
+      backgroundColor: Palette.night,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                const SceneImage('cut01'),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(color: Palette.paper, borderRadius: BorderRadius.circular(12)),
+                  child: MuiSays(fill(line.text, {'name': name}), expression: line.expression, showName: true),
+                ),
+                const SizedBox(height: 16),
+                if (me != null) ...[
+                  FilledButton(
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TodayScreen(profileId: me.id))),
+                    child: Text('$name님 오늘의 운세'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(foregroundColor: Palette.paper),
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ReadingScreen(profileId: me.id))),
+                    child: const Text('내 사주 다시 보기'),
+                  ),
+                ] else
+                  FilledButton(
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InputScreen())),
+                    child: const Text('신당에 들어가기'),
+                  ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(foregroundColor: Palette.paper),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ArchiveScreen())),
+                  child: Text(me == null ? '전에 받은 풀이 보기 (보관함)' : '보관함 · 다른 손님 사주 보기'),
+                ),
+                const Disclaimer('사주풀이는 재미와 참고를 위한 것이에요.'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 화면 폭을 휴대폰 크기로 묶어 주는 틀 (웹 미리보기용)
+class PhoneFrame extends StatelessWidget {
+  final Widget child;
+  const PhoneFrame({super.key, required this.child});
+  @override
+  Widget build(BuildContext context) =>
+      Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: child));
+}
+
+/// 정보 입력 (컷 2)
+class InputScreen extends StatefulWidget {
+  final Profile? editing;
+  const InputScreen({super.key, this.editing});
+  @override
+  State<InputScreen> createState() => _InputScreenState();
+}
+
+class _InputScreenState extends State<InputScreen> {
+  final _name = TextEditingController();
+  Gender gender = Gender.female;
+  bool lunar = false;
+  bool leap = false;
+  int year = 1995, month = 1, day = 1;
+  int hour = 7, minute = 30;
+  bool unknownHour = false;
+  int place = 0;
+  bool agreed = false;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.editing;
+    if (p != null) {
+      final b = p.birth;
+      _name.text = p.name;
+      gender = b.gender;
+      lunar = b.lunar;
+      leap = b.isLeapMonth;
+      year = b.year;
+      month = b.month;
+      day = b.day;
+      unknownHour = b.hour == null;
+      hour = b.hour ?? 7;
+      minute = b.minute;
+      place = max(0, birthPlaces.indexWhere((x) => x.$1 == p.placeLabel));
+      agreed = true;
+    }
+  }
+
+  int get maxDay {
+    if (!lunar) return DateTime.utc(year, month + 1, 0).day;
+    return lunarToJdn(LunarDate(year, month, 30, isLeapMonth: leap && leapAvailable)) == null ? 29 : 30;
+  }
+
+  bool get leapAvailable => lunar && leapMonthOf(year) == month;
+
+  Widget _drop<T>(String label, T value, List<(T, String)> items, ValueChanged<T> on) => Expanded(
+        child: DropdownButtonFormField<T>(
+          key: ValueKey('$label$value${items.length}'),
+          initialValue: value,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true),
+          items: [for (final (v, t) in items) DropdownMenuItem(value: v, child: Text(t))],
+          onChanged: (v) => setState(() => on(v as T)),
+        ),
+      );
+
+  void _submit() {
+    if (!agreed) {
+      setState(() => error = '아래 확인란에 체크해 주세요.');
+      return;
+    }
+    if (day > maxDay) day = maxDay;
+    final birth = BirthInput(
+      lunar: lunar, year: year, month: month, day: day, isLeapMonth: leapAvailable && leap,
+      hour: unknownHour ? null : hour, minute: unknownHour ? 0 : minute, gender: gender,
+      longitude: birthPlaces[place].$2,
+    );
+    try {
+      calculateSaju(birth);
+    } catch (e) {
+      setState(() => error = '날짜를 다시 확인해 주세요.');
+      return;
+    }
+    final store = AppScope.of(context).store;
+    final p = widget.editing ?? Profile(id: Profile.newId(), name: '', birth: birth, placeLabel: '', createdAt: DateTime.now());
+    p
+      ..name = _name.text.trim()
+      ..birth = birth
+      ..placeLabel = birthPlaces[place].$1;
+    if (widget.editing != null) p.remoteId = null;
+    store.upsert(p);
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => CastingScreen(profileId: p.id)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = AppScope.of(context).copy;
+    final ask = copy.dialogue('ask_birth');
+    final now = DateTime.now().year;
+    if (day > maxDay) day = maxDay;
+    return Scaffold(
+      appBar: AppBar(title: const Text('손님 정보')),
+      body: PhoneFrame(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+          children: [
+            const SceneImage('cut02', aspect: 16 / 9),
+            MuiSays(ask.text, expression: ask.expression),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _name,
+              maxLength: 10,
+              decoration: const InputDecoration(labelText: '이름 또는 별명 (한글이면 이름 풀이에 쓰여요)', border: OutlineInputBorder()),
+            ),
+            const Text('성별', style: TextStyle(color: Palette.muted)),
+            const SizedBox(height: 6),
+            SegmentedButton<Gender>(
+              segments: const [ButtonSegment(value: Gender.female, label: Text('여성')), ButtonSegment(value: Gender.male, label: Text('남성'))],
+              selected: {gender},
+              onSelectionChanged: (s) => setState(() => gender = s.first),
+            ),
+            const SizedBox(height: 16),
+            SegmentedButton<bool>(
+              segments: const [ButtonSegment(value: false, label: Text('양력')), ButtonSegment(value: true, label: Text('음력'))],
+              selected: {lunar},
+              onSelectionChanged: (s) => setState(() => lunar = s.first),
+            ),
+            const SizedBox(height: 12),
+            Row(children: [
+              _drop<int>('년', year, [for (var y = now; y >= 1900; y--) (y, '$y')], (v) => year = v),
+              const SizedBox(width: 8),
+              _drop<int>('월', month, [for (var m = 1; m <= 12; m++) (m, '$m')], (v) => month = v),
+              const SizedBox(width: 8),
+              _drop<int>('일', day, [for (var d = 1; d <= maxDay; d++) (d, '$d')], (v) => day = v),
+            ]),
+            if (leapAvailable)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: leap,
+                onChanged: (v) => setState(() => leap = v ?? false),
+                title: Text('윤$month월이에요'),
+              ),
+            const SizedBox(height: 16),
+            const Text('태어난 시각', style: TextStyle(color: Palette.muted)),
+            const SizedBox(height: 6),
+            if (!unknownHour)
+              Row(children: [
+                _drop<int>('시', hour, [for (var h = 0; h < 24; h++) (h, '$h시')], (v) => hour = v),
+                const SizedBox(width: 8),
+                _drop<int>('분', minute, [for (var m = 0; m < 60; m++) (m, '$m분')], (v) => minute = v),
+              ]),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: unknownHour,
+              onChanged: (v) => setState(() => unknownHour = v ?? false),
+              title: const Text('시간을 몰라요 (시주 없이 풀이해요)'),
+            ),
+            if (unknownHour) MuiSays(copy.dialogue('unknown_hour').text),
+            const SizedBox(height: 8),
+            Row(children: [
+              _drop<int>('태어난 곳', place, [for (var i = 0; i < birthPlaces.length; i++) (i, birthPlaces[i].$1)], (v) => place = v),
+            ]),
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text('지역마다 해의 시간이 달라 태어난 시각을 맞춰 보정해요 (서울은 약 32분).',
+                  style: TextStyle(fontSize: 12.5, color: Palette.muted)),
+            ),
+            const SizedBox(height: 12),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: agreed,
+              onChanged: (v) => setState(() => agreed = v ?? false),
+              title: const Text(
+                  '사주풀이는 재미와 참고를 위한 것이며, 입력한 정보는 이 기기에 저장되고 결제 확인을 위해 서버에는 생년월일시만 보관된다는 점을 확인했어요.',
+                  style: TextStyle(fontSize: 13.5)),
+            ),
+            if (error != null) Text(error!, style: const TextStyle(color: Palette.red)),
+            const SizedBox(height: 8),
+            FilledButton(onPressed: _submit, child: const Text('사주 세우기')),
+          ],
+        ),
+      ),
+    );
+  }
+}
