@@ -101,7 +101,13 @@ class ReadingBuilder {
   final String name;
   final int year;
 
-  ReadingBuilder(this.c, this.saju, {required this.name, required this.year}) : a = SajuAnalysis.of(saju);
+  /// 이야기 번호: 문구 v0.4의 empathy_sets(5묶음)·tales(5편) 가운데 무엇을 고를지
+  final int variant;
+
+  ReadingBuilder(this.c, this.saju, {required this.name, required this.year, this.variant = 0})
+      : a = SajuAnalysis.of(saju);
+
+  int _slot = 0; // 같은 화면 안에서 항목마다 다른 번호가 나오게
 
   Map<String, dynamic> get b => c.base;
   Map<String, dynamic> get x => c.extra;
@@ -136,15 +142,37 @@ class ReadingBuilder {
       for (final p in detail.skip(1)) Block(BlockKind.paragraph, f(p), locked: true),
       if ((exampleOverride ?? m['example']) != null)
         Block(BlockKind.example, f(exampleOverride ?? m['example']), locked: true),
-      if (m['tale'] is List) Block(BlockKind.tale, (m['tale'] as List).map((t) => f(t as String)).join('\n'), locked: true),
+      ..._tales(m),
       if (m['advice'] != null) Block(BlockKind.advice, f(m['advice']), locked: true),
       if (m['comfort'] != null) Block(BlockKind.comfort, f(m['comfort']), expression: 'smile'),
     ];
   }
 
   /// '이런 적 있지요?' 공감 대사 (무료). 줄마다 말풍선 하나.
+  /// 예전 손님 사연 (유료). v0.4의 tales가 있으면 주제가 다른 두 편, 없으면 tale 한 편.
+  List<Block> _tales(Map<String, dynamic> m) {
+    final ts = (m['tales'] as List?)?.cast<Map<String, dynamic>>();
+    if (ts != null && ts.isNotEmpty) {
+      final first = (variant + _slot++) % ts.length;
+      final picks = [ts[first]];
+      for (var k = 1; k < ts.length && picks.length < 2; k++) {
+        final t = ts[(first + k * 2) % ts.length];
+        if (t['topic'] != picks.first['topic']) picks.add(t);
+      }
+      return [
+        for (final t in picks)
+          Block(BlockKind.tale, (t['lines'] as List).map((l) => f(l as String)).join('\n'), locked: true),
+      ];
+    }
+    if (m['tale'] is List) {
+      return [Block(BlockKind.tale, (m['tale'] as List).map((t) => f(t as String)).join('\n'), locked: true)];
+    }
+    return const [];
+  }
+
   List<Block> _empathy(Map<String, dynamic> m) {
-    final e = (m['empathy'] as List?)?.cast<String>();
+    final sets = (m['empathy_sets'] as List?)?.map((s) => (s as List).cast<String>()).toList();
+    final e = sets != null && sets.isNotEmpty ? sets[(variant + _slot++) % sets.length] : (m['empathy'] as List?)?.cast<String>();
     if (e == null || e.isEmpty) return const [];
     return [Block(BlockKind.empathy, e.map(f).join('\n'), expression: 'wink')];
   }
@@ -193,7 +221,10 @@ class ReadingBuilder {
 
   // ─── 다섯 장 ───────────────────────────────────────────
 
-  List<Chapter> chapters() => [personality(), wealth(), relations(), nameChapter(), yearly()];
+  List<Chapter> chapters() {
+    _slot = 0;
+    return [personality(), wealth(), relations(), nameChapter(), yearly()];
+  }
 
   Map<String, dynamic> _meta(ChapterKey k) => x['chapters'][k.name];
 

@@ -51,6 +51,17 @@ class AppStore extends ChangeNotifier {
   int? notifyHour;
   bool seenIntro = false;
 
+  /// profileId → 고른 이야기 번호 (공감 대사 묶음·사연). 다시 열면 같은 이야기가 나온다.
+  final Map<String, int> _variants = {};
+
+  int variantOf(String profileId) => _variants[profileId] ?? 0;
+
+  /// '다른 이야기 듣기': 다음 번호로 바꾸고 저장
+  Future<void> nextVariant(String profileId) async {
+    _variants[profileId] = variantOf(profileId) + 1;
+    await _save();
+  }
+
   void _load() {
     final raw = _p.getString('profiles');
     if (raw != null) {
@@ -60,6 +71,10 @@ class AppStore extends ChangeNotifier {
     if (u != null) {
       (jsonDecode(u) as Map<String, dynamic>).forEach((k, v) => _unlocks[k] = (v as List).cast<String>().toSet());
     }
+    final v = _p.getString('variants');
+    if (v != null) {
+      (jsonDecode(v) as Map<String, dynamic>).forEach((k, n) => _variants[k] = n as int);
+    }
     notifyHour = _p.getInt('notifyHour');
     seenIntro = _p.getBool('seenIntro') ?? false;
   }
@@ -67,6 +82,7 @@ class AppStore extends ChangeNotifier {
   Future<void> _save() async {
     await _p.setString('profiles', jsonEncode(profiles.map((e) => e.toJson()).toList()));
     await _p.setString('unlocks', jsonEncode(_unlocks.map((k, v) => MapEntry(k, v.toList()))));
+    await _p.setString('variants', jsonEncode(_variants));
     if (notifyHour == null) {
       await _p.remove('notifyHour');
     } else {

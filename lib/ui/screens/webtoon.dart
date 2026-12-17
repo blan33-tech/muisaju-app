@@ -268,6 +268,17 @@ class WebtoonViewState extends State<WebtoonView> {
       appBar: AppBar(
         title: Text('${rb.displayName}님의 사주 웹툰'),
         actions: [
+          IconButton(
+            tooltip: '다른 이야기 듣기',
+            icon: const Icon(Icons.autorenew),
+            onPressed: () async {
+              await store.nextVariant(widget.profileId);
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('무이가 다른 공감 이야기와 예전 손님 사연을 꺼내 왔어요. 풀이 자체는 그대로예요.'),
+              ));
+            },
+          ),
           IconButton(tooltip: '목차', icon: const Icon(Icons.format_list_bulleted), onPressed: () => showToc(chapters)),
         ],
       ),
