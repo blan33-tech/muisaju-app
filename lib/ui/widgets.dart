@@ -245,6 +245,10 @@ class BlockView extends StatelessWidget {
       case BlockKind.empathy:
       case BlockKind.comfort:
         return Column(children: [for (final l in b.text.split('\n')) MuiSays(l, expression: b.expression)]);
+      case BlockKind.pair:
+        return Column(children: [for (final l in b.text.split('\n')) MuiSays(l, expression: b.expression)]);
+      case BlockKind.conclusion:
+        return _Card(title: '정리', text: b.text, color: const Color(0xFFF6E7E3));
       case BlockKind.tale:
         return _Card(title: '예전 손님 이야기', text: b.text.replaceAll('\n', '\n\n'), color: Palette.paper2);
     }

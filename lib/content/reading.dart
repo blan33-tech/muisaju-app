@@ -16,7 +16,7 @@ enum ChapterKey { personality, wealth, relations, name, yearly }
 const String fullProductId = 'reading_full';
 const int fullPriceKrw = 1900;
 
-enum BlockKind { dialogue, heading, paragraph, example, advice, facts, months, note, empathy, tale, comfort }
+enum BlockKind { dialogue, heading, paragraph, example, advice, facts, months, note, empathy, tale, comfort, pair, conclusion }
 
 class Block {
   final BlockKind kind;
@@ -157,11 +157,170 @@ class ReadingBuilder {
 
   String get displayName => name.trim().isEmpty ? '손님' : name.trim();
 
-  String f(String s) => fill(s, {
-        'name': displayName,
-        'year': '$year',
-        'year_ganji': yearGanjiKo(year),
-      });
+  String f(String s) => fill(fill(s, _vars), _vars);
+
+  // ─── v0.5: 나이대·성별·화 흐름 ──────────────────────────
+
+  /// 나이대: teen(19 이하) / twenties / adult(30~49) / fifties / senior(60 이상)
+  String get band {
+    final age = DateTime.now().year - saju.solarDate.year;
+    if (age <= 19) return 'teen';
+    if (age < 30) return 'twenties';
+    if (age < 50) return 'adult';
+    if (age < 60) return 'fifties';
+    return 'senior';
+  }
+
+  int get age => DateTime.now().year - saju.solarDate.year;
+  bool get isMale => saju.input.gender == Gender.male;
+  Map<String, dynamic> get flow => (b['chapter_flow'] as Map<String, dynamic>?) ?? const {};
+  String _elName(Element e) => (b['combo']?['element_names']?[e.name] as String?) ?? '${elementPlain[e]} 기운';
+  List<Element> get _ordered => elements.toList()..sort((p, q) => saju.weighted[q]!.compareTo(saju.weighted[p]!));
+
+  Map<String, String>? _varsCache;
+  Map<String, String> get _vars => _varsCache ??= _buildVars();
+  Map<String, String> _buildVars() {
+    final sd = saju.solarDate;
+    final ord = _ordered;
+    final strongState = a.states[ord.first] == ElementState.excess ? 'excess' : 'balanced';
+    final weakState = a.states[ord.last] == ElementState.none ? 'none' : 'weak';
+    String str(dynamic v) => v is String ? v : '';
+    final hanja = stemHanja[saju.dayStem];
+    return {
+      'name': displayName,
+      'year': '$year',
+      'year_ganji': yearGanjiKo(year),
+      'gender_word': isMale ? '남성' : '여성',
+      'grandparent': isMale ? '할아버지' : '할머니',
+      'birth_year': '${sd.year}',
+      'birth_month': '${sd.month}',
+      'birth_day': '${sd.day}',
+      'ilgan_name': str(flow['ilgan_names']?[hanja]),
+      'ilgan_short_strength': str(flow['ilgan_short_strength']?[hanja]),
+      'strong_element': _elName(ord.first),
+      'weak_element': _elName(ord.last),
+      'sipsin_top': a.topTenGod,
+      'sipsin_top_name': a.topTenGod,
+      'sipsin_top_recap': str(b['sipsin'][a.topTenGod]?['recap']),
+      'strength_label': str(strengthCopy['label']),
+      'yongsin_name': _elName(a.yongsin),
+      'yearly_keyword': str(yearlyCopy['keyword']),
+      'money_path': str(b['sipsin'][a.topTenGod]?['money_path']),
+      'spouse_star_name': isMale ? '재성' : '관성',
+      'ohaeng_strong_recap': str(b['ohaeng'][ord.first.name][strongState]?['recap']),
+      'ohaeng_weak_recap': str(b['ohaeng'][ord.last.name][weakState]?['recap']),
+      ..._recaps(),
+    };
+  }
+
+  /// 변형 고르기 (다른 이야기 듣기 버튼으로 바뀜)
+  T _vary<T>(List<T> l) => l[(variant + _slot++) % l.length];
+
+  List<String> _flowList(String kind, String key) => [
+        for (final t in ((flow[kind] as Map?)?[key] as List?) ?? const [])
+          if (t is String)
+            _renumber(t)
+          else if (t is Map && _when(t['when'] as String?))
+            _renumber(t['text'] as String),
+      ];
+
+  /// v0.5.1 조건: 'age>=20 && age<=59', 'strong_state==excess', 'strength==weak'
+  bool _when(String? cond) {
+    if (cond == null || cond.trim().isEmpty) return true;
+    for (final part in cond.split('&&')) {
+      final m = RegExp(r'^\s*(\w+)\s*(>=|<=|==|!=|>|<)\s*(\w+)\s*$').firstMatch(part);
+      if (m == null) continue;
+      final key = m[1]!, op = m[2]!, val = m[3]!;
+      if (key == 'age') {
+        final n = int.parse(val);
+        final ok = switch (op) { '>=' => age >= n, '<=' => age <= n, '>' => age > n, '<' => age < n, '==' => age == n, _ => age != n };
+        if (!ok) return false;
+      } else {
+        final cur = switch (key) {
+          'strong_state' => a.states[_ordered.first]!.name,
+          'strength' => a.strength.name,
+          'band' => band,
+          'gender' => isMale ? 'male' : 'female',
+          _ => '',
+        };
+        if ((op == '==') != (cur == val)) return false;
+      }
+    }
+    return true;
+  }
+
+  /// 문구의 'N화' 번호는 앱의 화 구성과 달라서 번호 없이 말한다.
+  static String _renumber(String t) => t
+      .replaceAll(RegExp(r'\d화에서 보여 드릴게요'), '이어서 보여 드릴게요')
+      .replaceAll(RegExp(r'\d화에서'), '앞에서')
+      .replaceAll(RegExp(r'\d화의 결론이에요\.\s*'), '정리할게요. ');
+
+  /// 화를 여는 질문 (앞 화 이어 받기가 있으면 그 뒤에)
+  List<Block> _opening(String key) => [
+        if (_flowList('callbacks', key).isNotEmpty)
+          Block(BlockKind.dialogue, f(_vary(_flowList('callbacks', key))), expression: 'smile', intro: true),
+        if (_flowList('hooks', key).isNotEmpty)
+          Block(BlockKind.dialogue, f(_vary(_flowList('hooks', key))), expression: 'wink', intro: true),
+      ];
+
+  /// 손님·무이 주고받기 한 쌍
+  List<Block> _pair(String key) {
+    final l = [
+      for (final p in ((flow['dialogue_pairs'] as Map?)?[key] as List?) ?? const [])
+        if (p is Map<String, dynamic> && _when(p['when'] as String?)) p,
+    ];
+    if (l.isEmpty) return const [];
+    final p = _vary(l);
+    return [Block(BlockKind.pair, '${_renumber(f(p['guest']))}\n${_renumber(f(p['mui']))}')];
+  }
+
+  /// 무료 구간 마지막 컷 (궁금증 남기기)
+  List<Block> _cliff(String key) {
+    final l = _flowList('cliffhangers', key);
+    return l.isEmpty ? const [] : [Block(BlockKind.dialogue, f(_vary(l)), expression: 'wink')];
+  }
+
+  /// 소제목을 닫는 한 줄 결론. 'N화의 결론' 번호는 앱 화 번호와 달라서 뺀다.
+  List<Block> _conclude(String key) {
+    final l = _flowList('conclusions', key);
+    if (l.isEmpty) return const [];
+    // 올해 운은 키워드 쪽 결론(에필로그와 조언이 겹치지 않게)
+    final t = f(key == 'yearly' && l.length > 1 ? l[1] : _vary(l));
+    return [Block(BlockKind.conclusion, t, expression: 'smile')];
+  }
+
+  /// 나이대별 풀이 (무료)
+  List<Block> _byAge(Map<String, dynamic> m) {
+    final t = (m['by_age'] as Map?)?[band] as String?;
+    return t == null ? const [] : [Block(BlockKind.paragraph, f(t))];
+  }
+
+  /// 일간 × 오행 조합 문장
+  String? _combo(String frame, Element e) {
+    final same = b['combo']?['same_as_year'] as Map?;
+    if (frame == 'yearly' && e == _ordered.first && same != null) {
+      final fr = (same['frames'] as List).cast<String>();
+      return _renumber('${fill(f(_vary(fr)), {'element': _elName(e)})} ${f(same['tail'] as String)}');
+    }
+    final frames = (b['combo']?['frames']?[frame] as List?)?.cast<String>();
+    final text = b['combo']?['text']?[stemHanja[saju.dayStem]]?[e.name] as String?;
+    if (frames == null || frames.isEmpty || text == null) return null;
+    return '${fill(f(_vary(frames)), {'element': _elName(e)})} ${f(text)}';
+  }
+
+  /// 십신 문구: 10대에겐 _teen 판이 있으면 그것을
+  String _sip(String god, String field) {
+    final m = b['sipsin'][god] as Map<String, dynamic>;
+    if (band == 'teen' && m['${field}_teen'] is String) return m['${field}_teen'];
+    return m[field] as String;
+  }
+
+  String _sipCount(String god, int n) {
+    final m = b['sipsin'][god] as Map<String, dynamic>;
+    if (n >= 2) return m['many']['text'];
+    if (n == 0) return (band == 'teen' ? m['none']['text_teen'] : null) ?? m['none']['text'];
+    return _sip(god, 'basic');
+  }
 
   Map<String, dynamic> get ilgan => b['ilgan'][stemHanja[saju.dayStem]];
   Map<String, dynamic> get strengthCopy => b['strength'][a.strength.name];
@@ -175,26 +334,38 @@ class ReadingBuilder {
       [for (final l in lines) Block(BlockKind.dialogue, f(l.text), expression: l.expression, intro: true)];
 
   /// summary(무료) + detail[0](무료) + 나머지 detail·example·advice(유료)
-  List<Block> _story(Map<String, dynamic> m, {String? heading, String? exampleOverride, String? scene}) {
-    final detail = (m['detail'] as List?)?.cast<String>() ?? const [];
+  List<Block> _story(Map<String, dynamic> m, {String? heading, String? exampleOverride, String? scene, String? flowKey, List<Block> extraLocked = const []}) {
+    final teenOrSenior = band == 'teen' || band == 'senior';
+    final rawDetail = m['detail_$band'] ?? m['detail'];
+    var detail = rawDetail is String ? [rawDetail] : (rawDetail as List?)?.cast<String>() ?? const <String>[];
+    // 10대·60세 이상에겐 일간의 '일하는 모습'(detail[1])을 빼고 나이대 풀이로 대신
+    if (identical(m, ilgan) && teenOrSenior && detail.length > 1) detail = [detail[0], ...detail.skip(2)];
+    final ex = exampleOverride ?? (m['example_$band'] ?? m['example']) as String?;
+    final byAge = _byAge(m);
     return [
       if (heading != null) Block(BlockKind.heading, f(heading), scene: scene),
       if (m['summary'] != null) Block(BlockKind.dialogue, f(m['summary']), expression: m['expression'] ?? 'calm'),
       ..._empathy(m),
-      if (detail.isNotEmpty) Block(BlockKind.paragraph, f(detail.first)),
-      for (final p in detail.skip(1)) Block(BlockKind.paragraph, f(p), locked: true),
-      if ((exampleOverride ?? m['example']) != null)
-        Block(BlockKind.example, f(exampleOverride ?? m['example']), locked: true),
+      if (flowKey != null) ..._pair(flowKey),
+      // 나이대 풀이가 있으면 그게 무료 첫 해설, 없으면 detail 첫 문단
+      if (byAge.isNotEmpty) ...byAge else if (detail.isNotEmpty) Block(BlockKind.paragraph, f(detail.first)),
+      if (flowKey != null) ..._cliff(flowKey),
+      for (final p in detail.skip(byAge.isNotEmpty ? 0 : 1)) Block(BlockKind.paragraph, f(p), locked: true),
+      ...extraLocked,
+      if (ex != null) Block(BlockKind.example, f(ex), locked: true),
       ..._tales(m),
       if (m['advice'] != null) Block(BlockKind.advice, f(m['advice']), locked: true),
       if (m['comfort'] != null) Block(BlockKind.comfort, f(m['comfort']), expression: 'smile'),
+      if (flowKey != null) ..._conclude(flowKey),
     ];
   }
 
   /// '이런 적 있지요?' 공감 대사 (무료). 줄마다 말풍선 하나.
   /// 예전 손님 사연 (유료). v0.4의 tales가 있으면 주제가 다른 두 편, 없으면 tale 한 편.
   List<Block> _tales(Map<String, dynamic> m) {
-    final ts = (m['tales'] as List?)?.cast<Map<String, dynamic>>();
+    final all = (m['tales'] as List?)?.cast<Map<String, dynamic>>();
+    final fit = all?.where((t) => t['ages'] is! List || (t['ages'] as List).contains(band)).toList();
+    final ts = fit != null && fit.isNotEmpty ? fit : all;
     if (ts != null && ts.isNotEmpty) {
       final first = (variant + _slot++) % ts.length;
       final picks = [ts[first]]; // 지루하지 않게 한 편만
@@ -275,32 +446,52 @@ class ReadingBuilder {
   Chapter personality() {
     final ordered = elements.toList()..sort((p, q) => saju.weighted[q]!.compareTo(saju.weighted[p]!));
     final blocks = <Block>[
+      ..._opening('ilgan'),
       ..._intro(c.chapterIntro('ilgan')),
-      ..._story(ilgan, heading: ilgan['label'], scene: 'ep_p1'),
+      ..._story(ilgan, heading: ilgan['label'], scene: 'ep_p1', flowKey: 'ilgan'),
+      ..._opening('ohaeng'),
       ..._intro(c.chapterIntro('ohaeng')),
       // 다섯 기운은 한 소제목으로: 기운마다 한 줄, 가장 센 기운과 가장 약한 기운만 자세히
       Block(BlockKind.heading, '다섯 기운 · 손님 찌개의 맛', scene: 'ep_p2'),
+      if (_combo('strongest', ordered.first) case final t?) Block(BlockKind.dialogue, t, expression: 'surprise'),
       for (final e in ordered) Block(BlockKind.paragraph, f(ohaengCopy(e)['summary'])),
+      ..._pair('ohaeng'),
+      ..._cliff('ohaeng'),
       for (final e in [ordered.first, ordered.last]) ...[
         Block(BlockKind.heading, '${e == ordered.first ? '가장 진한 맛' : '가장 싱거운 맛'} · ${b['ohaeng'][e.name]['label']}'),
         ..._empathy(ohaengCopy(e)),
         for (final p in (ohaengCopy(e)['detail'] as List).cast<String>()) Block(BlockKind.paragraph, f(p), locked: true),
         if (e == ordered.first) Block(BlockKind.example, f(ohaengCopy(e)['example']), locked: true),
         Block(BlockKind.advice, f(ohaengCopy(e)['advice']), locked: true),
+        if (e == ordered.last) ..._conclude('ohaeng'),
       ],
+      ..._opening('strength'),
       ..._intro(c.chapterIntro('strength')),
-      ..._story(strengthCopy, heading: strengthCopy['label'], scene: 'ep_p3'),
+      // 신강·신약: summary → 공감 → 주고받기 → (봉인) example → detail[1] → advice → 결론
+      Block(BlockKind.heading, f(strengthCopy['label']), scene: 'ep_p3'),
+      Block(BlockKind.dialogue, f(strengthCopy['summary']), expression: strengthCopy['expression'] ?? 'calm'),
+      ..._empathy(strengthCopy),
+      ..._pair('strength'),
+      ..._cliff('strength'),
+      if (strengthCopy['example'] != null) Block(BlockKind.example, f(strengthCopy['example']), locked: true),
+      for (final d in ((strengthCopy['detail'] as List?)?.cast<String>() ?? const <String>[]).skip(1))
+        Block(BlockKind.paragraph, f(d), locked: true),
+      if (strengthCopy['advice'] != null) Block(BlockKind.advice, f(strengthCopy['advice']), locked: true),
+      ..._conclude('strength'),
+      ..._opening('yongsin'),
       ..._intro(c.chapterIntro('yongsin')),
       Block(BlockKind.heading, '손님의 보약, ${elementPlain[a.yongsin]} 기운', scene: 'ep_p4'),
-      Block(BlockKind.dialogue, f(yongCopy['text']), expression: yongCopy['expression']),
+      // 보약: 비유(example)를 말풍선으로, 색·방향·숫자는 카드로
+      Block(BlockKind.dialogue, f(yongCopy['example']), expression: yongCopy['expression'] ?? 'smile'),
       Block(BlockKind.facts, '', facts: [
         ('색', yongCopy['color']),
         ('방향', yongCopy['direction']),
         ('숫자', (yongCopy['numbers'] as List).join(', ')),
         ('계절', yongCopy['season']),
       ]),
-      Block(BlockKind.example, f(yongCopy['example']), locked: true),
+      ..._pair('yongsin'),
       Block(BlockKind.note, '신강·신약과 용신은 억부법으로 본 간이 판단이에요. 학파에 따라 다르게 볼 수 있어요.'),
+      ..._conclude('yongsin'),
     ];
     return _chapter(ChapterKey.personality, blocks, '손님은 ${ilgan['recap']}이에요.', _firstSentence(f(ilgan['example'])));
   }
@@ -334,8 +525,7 @@ class ReadingBuilder {
     Block sipsinBlock(String god) {
       final s = b['sipsin'][god];
       final n = saju.tenGodCount[god]!;
-      final text = n >= 2 ? s['many']['text'] : (n == 0 ? s['none']['text'] : s['basic']);
-      return Block(BlockKind.paragraph, '${s['label']}: ${f(text)}', locked: true);
+      return Block(BlockKind.paragraph, '${s['label']}: ${f(_sipCount(god, n))}', locked: true);
     }
 
     final blocks = <Block>[
@@ -368,6 +558,10 @@ class ReadingBuilder {
           'numbers': (yongCopy['numbers'] as List).join('·'),
         }),
       ),
+      if (_vars['money_path']!.isNotEmpty)
+        Block(BlockKind.conclusion, f(band == 'teen'
+            ? '정리할게요. {name}님은 {money_path} 쪽으로 힘이 모이는 분이에요. 지금은 용돈 기록부터 시작해 보면 충분해요.'
+            : '정리할게요. {name}님의 돈길은 \'{money_path}\' 길이에요. 그 길에 맞게 벌고 지키시면 돼요.'), expression: 'smile'),
     ];
     return _chapter(ChapterKey.wealth, blocks, '재물은 ${t['recap']}이에요.', _firstSentence(f(t['example'])));
   }
@@ -385,30 +579,42 @@ class ReadingBuilder {
     final periods = _periods((p) => spouseGods.contains(p.stemTenGod) || spouseGods.contains(p.branchTenGod));
 
     Block group(String a1, String a2, int count) {
-      final s1 = b['sipsin'][a1];
-      final text = count >= 2 ? s1['many']['text'] : (count == 0 ? s1['none']['text'] : s1['basic']);
-      return Block(BlockKind.paragraph, f(text), locked: true);
+      return Block(BlockKind.paragraph, f(_sipCount(a1, count)), locked: true);
     }
 
+    // v0.5: 배우자 별(20세 이상), 성별 연애 풀이(20~59세). 10대에겐 배우자 이야기를 하지 않는다.
+    final spouseV5 = b['spouse_star']?[male ? 'male' : 'female'] as Map?;
+    final spouseKey = n == 0 ? 'absent' : (n >= 3 ? 'many' : 'present');
+    final love = ilgan['love']?[male ? 'male' : 'female'] as String?;
+    final teen = band == 'teen';
     final blocks = <Block>[
+      ..._opening('sipsin'),
       ..._intro(c.lines(r['intro'] as List)),
-      Block(BlockKind.heading, '배우자 자리 (일지 ${branchHanja[saju.day.branch]})', scene: 'ep_r2'),
-      Block(BlockKind.dialogue, f(palace), expression: 'smile'),
-      ..._story(s, heading: '짝의 별, $star', scene: 'ep_r1'),
+      if (!teen) ...[
+        Block(BlockKind.heading, '배우자 자리 (일지 ${branchHanja[saju.day.branch]})', scene: 'ep_r2'),
+        Block(BlockKind.dialogue, f(palace), expression: 'smile'),
+        ..._story(s, heading: '짝의 별, $star', scene: 'ep_r1', extraLocked: [
+          if (spouseV5?[spouseKey] is String) Block(BlockKind.paragraph, f(spouseV5![spouseKey]), locked: true),
+          if (love != null && age < 60) Block(BlockKind.paragraph, f(love), locked: true),
+        ]),
+      ],
       Block(BlockKind.heading, r['friends_title'], scene: 'ep_g1'),
-      Block(BlockKind.dialogue, f(b['sipsin']['비견']['basic']), expression: 'calm'),
+      Block(BlockKind.dialogue, f(_sip('비견', 'basic')), expression: 'calm'),
       group('비견', '겁재', a.groupCount(0)),
-      Block(BlockKind.example, f(b['sipsin']['비견']['example']), locked: true),
+      Block(BlockKind.example, f(_sip('비견', 'example')), locked: true),
       Block(BlockKind.heading, r['mentors_title']),
-      Block(BlockKind.dialogue, f(b['sipsin']['정인']['basic']), expression: 'calm'),
+      Block(BlockKind.dialogue, f(_sip('정인', 'basic')), expression: 'calm'),
       group(saju.tenGodCount['정인']! >= saju.tenGodCount['편인']! ? '정인' : '편인', '', a.groupCount(4)),
-      Block(BlockKind.example, f(b['sipsin']['정인']['example']), locked: true),
-      Block(BlockKind.heading, '인연이 다가오는 때', scene: 'ep_r3'),
-      Block(
-        BlockKind.dialogue,
-        periods.isEmpty ? f(r['flow_none']) : '앞으로의 대운 가운데 짝의 별이 들어오는 때가 ${periods.split(', ').length}번 보여요.',
-      ),
-      if (periods.isNotEmpty) Block(BlockKind.paragraph, fill(r['flow_good'], {'periods': periods}), locked: true),
+      Block(BlockKind.example, f(_sip('정인', 'example')), locked: true),
+      if (!teen) ...[
+        Block(BlockKind.heading, '인연이 다가오는 때', scene: 'ep_r3'),
+        Block(
+          BlockKind.dialogue,
+          periods.isEmpty ? f(r['flow_none']) : '앞으로의 대운 가운데 짝의 별이 들어오는 때가 ${periods.split(', ').length}번 보여요.',
+        ),
+        if (periods.isNotEmpty) Block(BlockKind.paragraph, fill(r['flow_good'], {'periods': periods}), locked: true),
+      ],
+      ..._conclude('sipsin'),
     ];
     final palaceShort = '${a.spousePalaceTenGod}의 기운을 배우자 자리에';
     return _chapter(ChapterKey.relations, blocks, '인연은 $palaceShort 둔 모습이에요.', _firstSentence(f(s['example'])));
@@ -515,9 +721,15 @@ class ReadingBuilder {
 
   Chapter yearly() {
     final y = yearlyCopy;
+    final combo = _combo('yearly', yearPillarOf(year).stemElement);
     final blocks = <Block>[
+      ..._opening('yearly'),
       ..._intro(c.chapterIntro('yearly')),
-      ..._story(y, heading: '${yearGanjiKo(year)} (${yearPillarOf(year).hanja}) · ${a.yearTenGod(year)}의 해', scene: 'ep_y3'),
+      ..._story(y,
+          heading: '${yearGanjiKo(year)} (${yearPillarOf(year).hanja}) · ${a.yearTenGod(year)}의 해',
+          scene: 'ep_y3',
+          flowKey: 'yearly',
+          extraLocked: [if (combo != null) Block(BlockKind.paragraph, combo, locked: true)]),
       Block(BlockKind.heading, '열두 달의 바람', scene: 'ep_y1'),
       Block(BlockKind.dialogue, '달을 누르면 그달의 풀이가 펼쳐져요. 한 단어는 누구나 볼 수 있고, 달마다 풀이는 봉인을 풀면 보여요.'),
       Block(BlockKind.months, '', months: months()),
@@ -538,7 +750,27 @@ class ReadingBuilder {
     );
   }
 
-  List<Line> summaryPanels({required bool allPaid}) {
+  /// v0.5 에필로그: 여는 말 → 장별 되짚기(요약 2~7컷) → 나이대 총평 → 올해 딱 하나 → 작별 인사(마지막)
+  /// v0.5 문구가 없으면 null.
+  ({Line open, List<Line> recaps, Line verdict, String? oneThing, Line farewell})? epilogue() {
+    final e = b['epilogue'] as Map<String, dynamic>?;
+    if (e == null) return null;
+    Line line(dynamic m) => m is Map ? Line(m['expression'] ?? 'calm', f(m['text'])) : Line('calm', f(m as String));
+    final all = summaryPanels(allPaid: true, raw: true);
+    final recaps = all.length > 6 ? all.sublist(1, 7) : all;
+    final verdicts = (e['verdict'][band] as List).cast<String>();
+    final fare = (band == 'senior' && e['senior_farewell'] != null ? e['senior_farewell'] : e['farewell']) as List;
+    final one = yearlyCopy['one_thing'] as String?;
+    return (
+      open: line(_vary(e['open'] as List)),
+      recaps: recaps,
+      verdict: Line('smile', f(_vary(verdicts))),
+      oneThing: one == null ? null : f(one),
+      farewell: line(_vary(fare)),
+    );
+  }
+
+  List<Line> summaryPanels({required bool allPaid, bool raw = false}) {
     final panels = (b['summary_scene']['panels'] as List).cast<Map<String, dynamic>>();
     final ordered = elements.toList()..sort((p, q) => saju.weighted[q]!.compareTo(saju.weighted[p]!));
     final strongE = ordered.first;
@@ -555,7 +787,7 @@ class ReadingBuilder {
     };
     final out = <Line>[];
     for (final p in panels) {
-      if (p['when'] == 'paid==false' && allPaid) continue;
+      if (!raw && p['when'] == 'paid==false' && allPaid) continue;
       var text = p['text'] as String;
       if (p.containsKey('when_no_weak') && !hasWeak) text = p['when_no_weak'];
       out.add(Line(p['expression'], f(fill(text, v))));

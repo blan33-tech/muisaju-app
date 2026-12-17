@@ -147,6 +147,7 @@ class EpisodeBuilder {
   final TalkPicker _talk;
   int _ex = 0, _em = 0, _tale = 0, _adv = 0;
   String? _closeUpScene;
+  int _muiRun = 0;
 
   String? _react(String kind, List<String> fallback) {
     final l = reactions[kind];
@@ -169,6 +170,7 @@ class EpisodeBuilder {
   void _guest(String? t, {required bool locked, bool direct = false}) {
     if (t == null) return;
     if (direct) {
+      _muiRun = 0;
       _bubbles.add(Bubble(Speaker.guest, t));
     } else {
       _say(Bubble(Speaker.guest, t), locked: locked);
@@ -221,6 +223,17 @@ class EpisodeBuilder {
 
   void _say(Bubble b, {required bool locked}) {
     if (b.who == Speaker.mui && b.text.length > 15 && !used.add(b.text)) return; // 같은 말 되풀이 안 함
+    // 무이 말풍선이 3개 넘게 이어지면 손님 맞장구를 하나 끼운다
+    if (b.who == Speaker.mui) {
+      if (_muiRun >= 3) {
+        final nod = _react('nod', const ['아하.', '그렇구나…', '계속 들려주세요.']);
+        _muiRun = 0;
+        if (nod != null) _say(Bubble(Speaker.guest, nod), locked: locked);
+      }
+      _muiRun++;
+    } else {
+      _muiRun = 0;
+    }
     if (locked != _locked || _bubbles.length >= 3) {
       _flush();
       _locked = locked;
@@ -270,16 +283,29 @@ class EpisodeBuilder {
         case BlockKind.tale:
           final lines = b.text.split('\n');
           _startScene(_tale++ % 3 == 2 ? _nextScene() : talePool[(seed + _tale) % talePool.length], caption: '예전 손님 이야기', locked: b.locked);
+          // 손님 반응은 '그래서'로 시작하는 해결 줄 바로 앞에 (없으면 마지막 줄 앞)
+          var leadAt = lines.indexWhere((l) => l.trim().startsWith('그래서'));
+          if (leadAt <= 0) leadAt = lines.length > 1 ? lines.length - 1 : -1;
           for (var i = 0; i < lines.length; i++) {
+            if (i == leadAt) _guest(_react('tale_lead', const ['그래서요?']), locked: b.locked);
             _say(Bubble(Speaker.mui, lines[i], expression: i == lines.length - 1 ? 'smile' : 'calm'), locked: b.locked);
-            if (i == 1 && lines.length > 2) {
-              _guest(_react('tale_lead', const ['그래서요?']), locked: b.locked);
-            }
           }
           // 이야기 끝맺음: 손님 반응 + 무이가 손님 이야기로 이어 주는 말
           _guest(_react('tale_end', _guestOnTaleEnd), locked: b.locked);
           final close = _fresh(_muiTaleClose);
           if (close != null) _say(Bubble(Speaker.mui, close, expression: 'smile'), locked: b.locked);
+          _flush();
+        case BlockKind.pair:
+          final pq = b.text.split('\n');
+          _say(Bubble(Speaker.guest, pq.first), locked: b.locked);
+          if (pq.length > 1) _say(Bubble(Speaker.mui, pq[1], expression: 'smile'), locked: b.locked);
+        case BlockKind.conclusion:
+          // 소제목을 닫는 한 줄 결론: 따로 한 컷
+          _flush();
+          _locked = false;
+          _caption = '정리';
+          _closeUpScene = 'talk_nod';
+          _say(Bubble(Speaker.mui, b.text, expression: 'smile'), locked: false);
           _flush();
         case BlockKind.comfort:
           _flush();

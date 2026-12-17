@@ -59,6 +59,7 @@ class SummaryScreen extends StatelessWidget {
     final chapters = rb.chapters();
     final panels = rb.summaryPanels(allPaid: allPaid);
     final gifts = rb.threeGifts();
+    final epi = rb.epilogue();
     return Scaffold(
       appBar: AppBar(title: const Text('이야기책을 덮으며')),
       body: PhoneFrame(
@@ -66,6 +67,28 @@ class SummaryScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
           children: [
             const SceneImage('cut15', aspect: 16 / 10),
+            if (epi != null) ...[
+              MuiSays(epi.open.text, expression: epi.open.expression),
+              const SizedBox(height: 8),
+              const SectionTitle('장마다 한 줄'),
+              for (var i = 0; i < epi.recaps.length; i++)
+                _RecapCard(
+                  lead: '${i + 1}',
+                  title: const ['타고난 성품', '다섯 기운', '곁의 등장인물', '배의 크기', '손님의 보약', '올해의 운'][i % 6],
+                  text: epi.recaps[i].text,
+                  locked: false,
+                ),
+              const SectionTitle('무이의 총평'),
+              _Gift('${rb.displayName}님께', epi.verdict.text),
+              if (epi.oneThing != null) _Gift('$year년, 딱 하나만', epi.oneThing!),
+              const SizedBox(height: 12),
+              MuiSays(epi.farewell.text, expression: epi.farewell.expression),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => Navigator.popUntil(context, (r) => r.isFirst),
+                child: const Text('이야기책 덮기'),
+              ),
+            ] else ...[
             MuiSays(panels.first.text, expression: panels.first.expression),
             const SizedBox(height: 8),
             for (final ch in chapters)
@@ -99,11 +122,33 @@ class SummaryScreen extends StatelessWidget {
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FarewellScreen())),
               child: const Text('이야기책 덮기'),
             ),
+            ],
           ],
         ),
       ),
     );
   }
+}
+
+class _RecapCard extends StatelessWidget {
+  final String lead, title, text;
+  final bool locked;
+  const _RecapCard({required this.lead, required this.title, required this.text, required this.locked});
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: Palette.line)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Text('$lead ', style: const TextStyle(color: Palette.red, fontWeight: FontWeight.w700)),
+            Expanded(child: Text(title, style: serif.copyWith(fontSize: 15.5))),
+            if (locked) const Icon(Icons.lock_outline, size: 15, color: Palette.muted),
+          ]),
+          const SizedBox(height: 3),
+          Text(text, style: const TextStyle(height: 1.55)),
+        ]),
+      );
 }
 
 class _Gift extends StatelessWidget {

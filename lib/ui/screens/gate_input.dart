@@ -150,7 +150,7 @@ class _InputScreenState extends State<InputScreen> {
     ),
   );
 
-  void _submit() {
+  Future<void> _submit() async {
     FocusManager.instance.primaryFocus?.unfocus();
     if (!agreed) {
       setState(() => error = '아래 확인란에 체크해 주세요.');
@@ -174,6 +174,9 @@ class _InputScreenState extends State<InputScreen> {
       setState(() => error = '날짜를 다시 확인해 주세요.');
       return;
     }
+    // 확인 단계: "1990년생 여성 손님, 맞으시지요?"
+    final ok = await _confirm(calculateSaju(birth));
+    if (ok != true || !mounted) return;
     final store = AppScope.of(context).store;
     final p = widget.editing ?? Profile(id: Profile.newId(), name: '', birth: birth, placeLabel: '', createdAt: DateTime.now());
     p
@@ -183,6 +186,50 @@ class _InputScreenState extends State<InputScreen> {
     if (widget.editing != null) p.remoteId = null;
     store.upsert(p);
     Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => CastingScreen(profileId: p.id)));
+  }
+
+  Future<bool?> _confirm(SajuResult r) {
+    final cs = AppScope.of(context).copy.base['confirm_step'] as Map<String, dynamic>?;
+    final sd = r.solarDate;
+    final v = {
+      'birth_year': '${sd.year}',
+      'birth_month': '${sd.month}',
+      'birth_day': '${sd.day}',
+      'gender_word': gender == Gender.male ? '남성' : '여성',
+      'name': _name.text.trim().isEmpty ? '손님' : _name.text.trim(),
+    };
+    final asks = (cs?['ask'] as List?) ?? const [];
+    final ask = asks.isEmpty
+        ? '${sd.year}년 ${sd.month}월 ${sd.day}일, ${v['gender_word']} 손님, 맞으시지요?'
+        : fill((asks[sd.day % asks.length] as Map)['text'] as String, v);
+    final edit = ((cs?['edit'] as List?)?.firstOrNull as Map?)?['text'] as String?;
+    final timeText = unknownHour ? '태어난 시각 모름' : '$hour시 ${minute.toString().padLeft(2, '0')}분';
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Palette.paper,
+        title: const Text('무이가 확인해요'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          MuiSays(ask, expression: 'calm'),
+          const SizedBox(height: 8),
+          Text(
+            '${lunar ? '음력 $year.$month.$day${leapAvailable && leap ? '(윤달)' : ''} → 양력 ' : '양력 '}${sd.year}.${sd.month}.${sd.day}'
+            ' · $timeText · ${birthPlaceLabel(region, city)}',
+            style: const TextStyle(fontSize: 13, color: Palette.muted),
+          ),
+        ]),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx, false);
+              if (edit != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(edit)));
+            },
+            child: const Text('고칠게요'),
+          ),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('네, 맞아요')),
+        ],
+      ),
+    );
   }
 
   @override
