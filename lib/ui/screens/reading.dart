@@ -8,5 +8,5 @@ ReadingBuilder builderFor(BuildContext context, String profileId) {
   final s = AppScope.of(context);
   final p = s.store.byId(profileId)!;
   return ReadingBuilder(s.copy, calculateSaju(p.birth),
-      name: p.name, year: targetYearOf(DateTime.now()), variant: s.store.variantOf(profileId));
+      name: p.name, year: targetYearOf(DateTime.now()), variant: s.store.variantOf(profileId), picks: s.store.choicesOf(profileId));
 }

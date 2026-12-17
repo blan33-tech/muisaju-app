@@ -16,7 +16,15 @@ enum ChapterKey { personality, wealth, relations, name, yearly }
 const String fullProductId = 'reading_full';
 const int fullPriceKrw = 1900;
 
-enum BlockKind { dialogue, heading, paragraph, example, advice, facts, months, note, empathy, tale, comfort, pair, conclusion }
+enum BlockKind { dialogue, heading, paragraph, example, advice, facts, months, note, empathy, tale, comfort, pair, conclusion, choice }
+
+/// 손님이 버튼으로 답하는 선택지 하나 (문구 v0.6 choices)
+class ChoiceOpt {
+  final String id;
+  final String label;
+  final String reply;
+  const ChoiceOpt(this.id, this.label, this.reply);
+}
 
 class Block {
   final BlockKind kind;
@@ -31,8 +39,19 @@ class Block {
 
   /// 장을 여는 개념 소개 대사 (다음 소제목에 붙는다)
   final bool intro;
+
+  /// 선택지 블록: 저장 열쇠, 버튼들, 이미 고른 답(id, 'skip'이면 건너뜀)
+  final String? choiceKey;
+  final List<ChoiceOpt> options;
+  final String? picked;
+
+  /// 공감 블록 뒤에 선택지가 오면 손님 자동 맞장구를 넣지 않는다
+  final bool quiet;
   const Block(this.kind, this.text,
-      {this.expression = 'calm', this.locked = false, this.facts = const [], this.months = const [], this.scene, this.intro = false});
+      {this.expression = 'calm', this.locked = false, this.facts = const [], this.months = const [], this.scene, this.intro = false,
+      this.choiceKey, this.options = const [], this.picked, this.quiet = false});
+
+  ChoiceOpt? get pickedOpt => options.where((o) => o.id == picked).firstOrNull;
 }
 
 /// 한 장 안의 소제목 하나 (상세 화면의 탭 하나)
@@ -147,7 +166,10 @@ class ReadingBuilder {
   /// 이야기 번호: 문구 v0.4의 empathy_sets(5묶음)·tales(5편) 가운데 무엇을 고를지
   final int variant;
 
-  ReadingBuilder(this.c, this.saju, {required this.name, required this.year, this.variant = 0})
+  /// 손님이 고른 선택지 답 (열쇠 → 답 id). 보관함 저장본에 같이 저장된다.
+  final Map<String, String> picks;
+
+  ReadingBuilder(this.c, this.saju, {required this.name, required this.year, this.variant = 0, this.picks = const {}})
       : a = SajuAnalysis.of(saju);
 
   int _slot = 0; // 같은 화면 안에서 항목마다 다른 번호가 나오게
@@ -209,6 +231,9 @@ class ReadingBuilder {
       'spouse_star_name': isMale ? '재성' : '관성',
       'ohaeng_strong_recap': str(b['ohaeng'][ord.first.name][strongState]?['recap']),
       'ohaeng_weak_recap': str(b['ohaeng'][ord.last.name][weakState]?['recap']),
+      'weak_color': str(b['yongsin'][ord.last.name]?['color']),
+      'weak_direction': str(b['yongsin'][ord.last.name]?['direction']),
+      'weak_habit': str(choices['ohaeng_habits']?[ord.last.name]),
       ..._recaps(),
     };
   }
@@ -334,7 +359,8 @@ class ReadingBuilder {
       [for (final l in lines) Block(BlockKind.dialogue, f(l.text), expression: l.expression, intro: true)];
 
   /// summary(무료) + detail[0](무료) + 나머지 detail·example·advice(유료)
-  List<Block> _story(Map<String, dynamic> m, {String? heading, String? exampleOverride, String? scene, String? flowKey, List<Block> extraLocked = const []}) {
+  List<Block> _story(Map<String, dynamic> m,
+      {String? heading, String? exampleOverride, String? scene, String? flowKey, List<Block> extraLocked = const [], String? choiceKey, String? taleTopic}) {
     final teenOrSenior = band == 'teen' || band == 'senior';
     final rawDetail = m['detail_$band'] ?? m['detail'];
     var detail = rawDetail is String ? [rawDetail] : (rawDetail as List?)?.cast<String>() ?? const <String>[];
@@ -345,15 +371,16 @@ class ReadingBuilder {
     return [
       if (heading != null) Block(BlockKind.heading, f(heading), scene: scene),
       if (m['summary'] != null) Block(BlockKind.dialogue, f(m['summary']), expression: m['expression'] ?? 'calm'),
-      ..._empathy(m),
+      ..._empathy(m, check: choiceKey == 'ilgan' || choiceKey == 'yearly' ? choiceKey : null),
       if (flowKey != null) ..._pair(flowKey),
       // 나이대 풀이가 있으면 그게 무료 첫 해설, 없으면 detail 첫 문단
       if (byAge.isNotEmpty) ...byAge else if (detail.isNotEmpty) Block(BlockKind.paragraph, f(detail.first)),
+      if (choiceKey != null) ..._chapterChoice(choiceKey),
       if (flowKey != null) ..._cliff(flowKey),
       for (final p in detail.skip(byAge.isNotEmpty ? 0 : 1)) Block(BlockKind.paragraph, f(p), locked: true),
       ...extraLocked,
       if (ex != null) Block(BlockKind.example, f(ex), locked: true),
-      ..._tales(m),
+      ..._tales(m, topic: taleTopic),
       if (m['advice'] != null) Block(BlockKind.advice, f(m['advice']), locked: true),
       if (m['comfort'] != null) Block(BlockKind.comfort, f(m['comfort']), expression: 'smile'),
       if (flowKey != null) ..._conclude(flowKey),
@@ -362,15 +389,19 @@ class ReadingBuilder {
 
   /// '이런 적 있지요?' 공감 대사 (무료). 줄마다 말풍선 하나.
   /// 예전 손님 사연 (유료). v0.4의 tales가 있으면 주제가 다른 두 편, 없으면 tale 한 편.
-  List<Block> _tales(Map<String, dynamic> m) {
+  List<Block> _tales(Map<String, dynamic> m, {String? topic}) {
     final all = (m['tales'] as List?)?.cast<Map<String, dynamic>>();
     final fit = all?.where((t) => t['ages'] is! List || (t['ages'] as List).contains(band)).toList();
-    final ts = fit != null && fit.isNotEmpty ? fit : all;
+    var ts = fit != null && fit.isNotEmpty ? fit : all;
+    // 손님이 고른 주제(방문 이유, 1년 운세는 올해 바람)의 사연을 먼저
+    final want = topic ?? focus;
+    final same = want == null ? null : ts?.where((t) => t['topic'] == want).toList();
+    if (same != null && same.isNotEmpty) ts = same;
     if (ts != null && ts.isNotEmpty) {
       final first = (variant + _slot++) % ts.length;
-      final picks = [ts[first]]; // 지루하지 않게 한 편만
+      final chosen = [ts[first]]; // 지루하지 않게 한 편만
       return [
-        for (final t in picks)
+        for (final t in chosen)
           Block(BlockKind.tale, (t['lines'] as List).map((l) => f(l as String)).join('\n'), locked: true),
       ];
     }
@@ -380,11 +411,92 @@ class ReadingBuilder {
     return const [];
   }
 
-  List<Block> _empathy(Map<String, dynamic> m) {
+  /// 공감 대사. check가 있으면 바로 뒤에 [맞아요/반은 맞아요/좀 달라요] 확인 버튼을 붙이고,
+  /// '좀 달라요'를 고르면 같은 항목의 다른 공감 묶음을 하나 더 보여 준다.
+  List<Block> _empathy(Map<String, dynamic> m, {String? check}) {
     final sets = (m['empathy_sets'] as List?)?.map((s) => (s as List).cast<String>()).toList();
-    final e = sets != null && sets.isNotEmpty ? sets[(variant + _slot++) % sets.length] : (m['empathy'] as List?)?.cast<String>();
+    final idx = sets != null && sets.isNotEmpty ? (variant + _slot++) % sets.length : 0;
+    final e = sets != null && sets.isNotEmpty ? sets[idx] : (m['empathy'] as List?)?.cast<String>();
     if (e == null || e.isEmpty) return const [];
-    return [Block(BlockKind.empathy, e.take(3).map(f).join('\n'), expression: 'wink')];
+    final spec = choices['empathy_check'] as Map<String, dynamic>?;
+    if (check == null || spec == null) return [Block(BlockKind.empathy, e.take(3).map(f).join('\n'), expression: 'wink')];
+    final key = 'empathy_$check';
+    final out = [
+      Block(BlockKind.empathy, e.take(3).map(f).join('\n'), expression: 'wink', quiet: true),
+      _choice(key, spec),
+    ];
+    if (picks[key] == 'no' && sets != null && sets.length > 1) {
+      out.add(Block(BlockKind.empathy, sets[(idx + 1) % sets.length].take(3).map(f).join('\n'), expression: 'wink'));
+    }
+    return out;
+  }
+
+  // ─── v0.6: 손님이 버튼으로 답하는 선택지 ─────────────────────
+
+  Map<String, dynamic> get choices => (b['choices'] as Map<String, dynamic>?) ?? const {};
+  bool get hasChoices => b['choices'] is Map;
+
+  /// 같은 손님에겐 늘 같은 문장 (고른 뒤 다른 대사가 바뀌지 않게 _slot을 쓰지 않는다)
+  String _pickStable(dynamic v, String key) {
+    if (v is String) return v;
+    if (v is Map) return (v[a.strength.name] ?? v.values.first) as String;
+    final l = (v as List).cast<String>();
+    return l[(variant + key.hashCode.abs()) % l.length];
+  }
+
+  /// 나이대에 맞는 버튼만, 최대 4개
+  List<Map<String, dynamic>> _opts(Map<String, dynamic> spec, {Set<String> drop = const {}}) => [
+        for (final o in (spec['options'] as List).cast<Map<String, dynamic>>())
+          if ((o['ages'] is! List || (o['ages'] as List).contains(band)) && !drop.contains(o['id'])) o,
+      ].let((l) => l.length <= 4 ? l : [...l.take(3), l.last]); // 넘치면 앞 셋 + 마지막('그냥 나를 알고 싶어요' 같은 열린 답)
+
+  Block _choice(String key, Map<String, dynamic> spec, {Set<String> drop = const {}}) {
+    final ask = spec['ask'] == null ? '' : f(_pickStable(spec['ask'], key));
+    return Block(BlockKind.choice, ask,
+        expression: 'smile',
+        choiceKey: key,
+        picked: picks[key],
+        options: [
+          for (final o in _opts(spec, drop: drop))
+            ChoiceOpt(o['id'] as String, o['label'] as String, f(_pickStable(o['reply'], '$key.${o['id']}'))),
+        ]);
+  }
+
+  Map<String, dynamic>? _effect(String specKey, String key, {Map<String, dynamic>? spec}) {
+    final sp = spec ?? choices[specKey] as Map<String, dynamic>?;
+    final id = picks[key];
+    if (sp == null || id == null) return null;
+    return (sp['options'] as List).cast<Map<String, dynamic>>().where((o) => o['id'] == id).firstOrNull?['effect'] as Map<String, dynamic>?;
+  }
+
+  /// 프롤로그 끝: 오늘 찾아온 이유
+  Block? visitChoice() {
+    final spec = choices['visit_reason'] as Map<String, dynamic>?;
+    return spec == null ? null : _choice('visit_reason', spec);
+  }
+
+  /// 방문 이유로 고른 주제 (일/관계/연애/돈/나돌보기)
+  String? get focus => _effect('visit_reason', 'visit_reason')?['focus'] as String?;
+
+  List<Block> _chapterChoice(String k) {
+    final spec = choices['chapter_choices']?[k] as Map<String, dynamic>?;
+    return spec == null ? const [] : [_choice('chapter_$k', spec)];
+  }
+
+  String? get yearlyFocus => _effect('', 'chapter_yearly', spec: choices['chapter_choices']?['yearly'])?['yearly_focus'] as String?;
+
+  /// 에필로그: 가장 마음에 남은 것 (손님 사연이 없는 손님에게도 4개까지)
+  Block? epilogueChoice() {
+    final spec = choices['epilogue_choice'] as Map<String, dynamic>?;
+    if (spec == null) return null;
+    return _choice('epilogue', spec, drop: {if (picks['chapter_ohaeng'] == null) 'ohaeng'});
+  }
+
+  /// 에필로그 작별 앞 한 줄: 처음에 말한 방문 이유로 돌아가기
+  String? focusClose() {
+    final fc = focus;
+    final m = choices['focus_close'] as Map<String, dynamic>?;
+    return fc == null || m?[fc] == null ? null : f(m![fc] as String);
   }
 
   String _firstSentence(String s) {
@@ -448,7 +560,7 @@ class ReadingBuilder {
     final blocks = <Block>[
       ..._opening('ilgan'),
       ..._intro(c.chapterIntro('ilgan')),
-      ..._story(ilgan, heading: ilgan['label'], scene: 'ep_p1', flowKey: 'ilgan'),
+      ..._story(ilgan, heading: ilgan['label'], scene: 'ep_p1', flowKey: 'ilgan', choiceKey: 'ilgan'),
       ..._opening('ohaeng'),
       ..._intro(c.chapterIntro('ohaeng')),
       // 다섯 기운은 한 소제목으로: 기운마다 한 줄, 가장 센 기운과 가장 약한 기운만 자세히
@@ -460,6 +572,7 @@ class ReadingBuilder {
       for (final e in [ordered.first, ordered.last]) ...[
         Block(BlockKind.heading, '${e == ordered.first ? '가장 진한 맛' : '가장 싱거운 맛'} · ${b['ohaeng'][e.name]['label']}'),
         ..._empathy(ohaengCopy(e)),
+        if (e == ordered.last) ..._chapterChoice('ohaeng'),
         for (final p in (ohaengCopy(e)['detail'] as List).cast<String>()) Block(BlockKind.paragraph, f(p), locked: true),
         if (e == ordered.first) Block(BlockKind.example, f(ohaengCopy(e)['example']), locked: true),
         Block(BlockKind.advice, f(ohaengCopy(e)['advice']), locked: true),
@@ -472,6 +585,7 @@ class ReadingBuilder {
       Block(BlockKind.dialogue, f(strengthCopy['summary']), expression: strengthCopy['expression'] ?? 'calm'),
       ..._empathy(strengthCopy),
       ..._pair('strength'),
+      ..._chapterChoice('strength'),
       ..._cliff('strength'),
       if (strengthCopy['example'] != null) Block(BlockKind.example, f(strengthCopy['example']), locked: true),
       for (final d in ((strengthCopy['detail'] as List?)?.cast<String>() ?? const <String>[]).skip(1))
@@ -593,6 +707,7 @@ class ReadingBuilder {
       if (!teen) ...[
         Block(BlockKind.heading, '배우자 자리 (일지 ${branchHanja[saju.day.branch]})', scene: 'ep_r2'),
         Block(BlockKind.dialogue, f(palace), expression: 'smile'),
+        ..._chapterChoice('sipsin'),
         ..._story(s, heading: '짝의 별, $star', scene: 'ep_r1', extraLocked: [
           if (spouseV5?[spouseKey] is String) Block(BlockKind.paragraph, f(spouseV5![spouseKey]), locked: true),
           if (love != null && age < 60) Block(BlockKind.paragraph, f(love), locked: true),
@@ -600,6 +715,7 @@ class ReadingBuilder {
       ],
       Block(BlockKind.heading, r['friends_title'], scene: 'ep_g1'),
       Block(BlockKind.dialogue, f(_sip('비견', 'basic')), expression: 'calm'),
+      if (teen) ..._chapterChoice('sipsin'),
       group('비견', '겁재', a.groupCount(0)),
       Block(BlockKind.example, f(_sip('비견', 'example')), locked: true),
       Block(BlockKind.heading, r['mentors_title']),
@@ -729,6 +845,8 @@ class ReadingBuilder {
           heading: '${yearGanjiKo(year)} (${yearPillarOf(year).hanja}) · ${a.yearTenGod(year)}의 해',
           scene: 'ep_y3',
           flowKey: 'yearly',
+          choiceKey: 'yearly',
+          taleTopic: yearlyFocus,
           extraLocked: [if (combo != null) Block(BlockKind.paragraph, combo, locked: true)]),
       Block(BlockKind.heading, '열두 달의 바람', scene: 'ep_y1'),
       Block(BlockKind.dialogue, '달을 누르면 그달의 풀이가 펼쳐져요. 한 단어는 누구나 볼 수 있고, 달마다 풀이는 봉인을 풀면 보여요.'),
@@ -794,4 +912,8 @@ class ReadingBuilder {
     }
     return out;
   }
+}
+
+extension _Let<T> on T {
+  R let<R>(R Function(T) f) => f(this);
 }

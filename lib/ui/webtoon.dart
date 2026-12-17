@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:material_ui/material_ui.dart' hide Element;
 
 import '../content/episode.dart';
+import '../content/reading.dart' show Block;
 import 'theme.dart';
 
 const double panelGap = 22;
@@ -169,6 +170,8 @@ class PanelView extends StatelessWidget {
     switch (p.kind) {
       case PanelKind.title:
         return const SizedBox.shrink(); // 표지는 화면에서 따로 그린다
+      case PanelKind.choice:
+        return ChoicePanel(p.info!);
       case PanelKind.info:
         return PanelFrame(
           color: const Color(0xFFFBF8F1),
@@ -292,4 +295,82 @@ class EpisodeDivider extends StatelessWidget {
           const Expanded(child: Divider(color: Palette.line)),
         ]),
       );
+}
+
+/// 선택지를 고르면 어디에 저장할지 (풀이 화면이 감싼다)
+class ChoiceScope extends InheritedWidget {
+  final void Function(String key, String id) onPick;
+  const ChoiceScope({super.key, required this.onPick, required super.child});
+  static ChoiceScope? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ChoiceScope>();
+  @override
+  bool updateShouldNotify(ChoiceScope old) => false;
+}
+
+/// 손님이 버튼으로 답하는 컷. 고르기 전엔 무이의 질문 + 버튼, 고른 뒤엔 손님 답 + 무이 반응.
+class ChoicePanel extends StatelessWidget {
+  final Block b;
+  final void Function(String id)? onPick;
+  const ChoicePanel(this.b, {super.key, this.onPick});
+
+  @override
+  Widget build(BuildContext context) {
+    final pick = onPick ?? (String id) => ChoiceScope.maybeOf(context)?.onPick(b.choiceKey!, id);
+    final chosen = b.pickedOpt;
+    final skipped = b.picked == 'skip';
+    final hasAsk = b.text.isNotEmpty;
+    final bubbles = <Bubble>[
+      if (hasAsk) Bubble(Speaker.mui, b.text, expression: 'smile'),
+      if (chosen != null) ...[
+        Bubble(Speaker.guest, chosen.label),
+        for (final t in splitForBubbles(chosen.reply, max: 110)) Bubble(Speaker.mui, t, expression: 'smile'),
+      ],
+    ];
+    if (skipped && !hasAsk) return const SizedBox.shrink();
+    return PanelFrame(
+      color: const Color(0xFFF1ECE1),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (hasAsk)
+          Stack(children: [
+            _CloseUp('smile', 'talk_lean'),
+            const Positioned(left: 10, top: 10, child: Caption('무이의 질문')),
+          ]),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (!hasAsk && chosen == null)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 4),
+                child: Text('손님 이야기 같나요?', style: TextStyle(color: Palette.red, fontWeight: FontWeight.w700, fontSize: 13)),
+              ),
+            for (var i = 0; i < bubbles.length; i++) SpeechBubble(bubbles[i], showName: i == 0 && bubbles[i].who == Speaker.mui),
+            if (chosen == null && !skipped) ...[
+              const SizedBox(height: 6),
+              for (final o in b.options)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFFF4C9),
+                      foregroundColor: Palette.ink,
+                      side: const BorderSide(color: Palette.ink, width: 1.2),
+                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+                      alignment: Alignment.centerLeft,
+                    ),
+                    onPressed: () => pick(o.id),
+                    child: Text(o.label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => pick('skip'),
+                  child: const Text('건너뛰기', style: TextStyle(color: Palette.muted, fontSize: 13)),
+                ),
+              ),
+            ],
+          ]),
+        ),
+      ]),
+    );
+  }
 }

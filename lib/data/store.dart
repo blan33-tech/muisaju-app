@@ -62,6 +62,16 @@ class AppStore extends ChangeNotifier {
     await _save();
   }
 
+  /// profileId → 손님이 고른 선택지 답 (열쇠 → 답 id). 다시 열면 같은 흐름이 나온다.
+  final Map<String, Map<String, String>> _choices = {};
+
+  Map<String, String> choicesOf(String profileId) => Map.unmodifiable(_choices[profileId] ?? const {});
+
+  Future<void> setChoice(String profileId, String key, String value) async {
+    _choices.putIfAbsent(profileId, () => {})[key] = value;
+    await _save();
+  }
+
   void _load() {
     final raw = _p.getString('profiles');
     if (raw != null) {
@@ -75,6 +85,10 @@ class AppStore extends ChangeNotifier {
     if (v != null) {
       (jsonDecode(v) as Map<String, dynamic>).forEach((k, n) => _variants[k] = n as int);
     }
+    final ch = _p.getString('choices');
+    if (ch != null) {
+      (jsonDecode(ch) as Map<String, dynamic>).forEach((k, m) => _choices[k] = (m as Map).cast<String, String>());
+    }
     notifyHour = _p.getInt('notifyHour');
     seenIntro = _p.getBool('seenIntro') ?? false;
   }
@@ -83,6 +97,7 @@ class AppStore extends ChangeNotifier {
     await _p.setString('profiles', jsonEncode(profiles.map((e) => e.toJson()).toList()));
     await _p.setString('unlocks', jsonEncode(_unlocks.map((k, v) => MapEntry(k, v.toList()))));
     await _p.setString('variants', jsonEncode(_variants));
+    await _p.setString('choices', jsonEncode(_choices));
     if (notifyHour == null) {
       await _p.remove('notifyHour');
     } else {
@@ -107,6 +122,7 @@ class AppStore extends ChangeNotifier {
   Future<void> remove(String id) async {
     profiles.removeWhere((p) => p.id == id);
     _unlocks.remove(id);
+    _choices.remove(id);
     await _save();
   }
 
@@ -147,14 +163,17 @@ class AppStore extends ChangeNotifier {
   }
 
   /// 기기 바꿀 때: 프로필 내보내기/가져오기 (문자열 한 줄)
-  String exportProfiles() => base64Url.encode(utf8.encode(jsonEncode(profiles.map((e) => e.toJson()).toList())));
+  String exportProfiles() => base64Url.encode(utf8.encode(jsonEncode(
+      profiles.map((e) => {...e.toJson(), if (_choices[e.id] != null) 'choices': _choices[e.id]}).toList())));
 
   Future<int> importProfiles(String code) async {
-    final list = (jsonDecode(utf8.decode(base64Url.decode(code.trim()))) as List).map((e) => Profile.fromJson(e));
+    final raw = (jsonDecode(utf8.decode(base64Url.decode(code.trim()))) as List).cast<Map<String, dynamic>>();
     var n = 0;
-    for (final p in list) {
+    for (final j in raw) {
+      final p = Profile.fromJson(j);
       if (byId(p.id) == null) {
         profiles.add(p);
+        if (j['choices'] is Map) _choices[p.id] = (j['choices'] as Map).cast<String, String>();
         n++;
       }
     }

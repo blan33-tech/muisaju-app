@@ -290,6 +290,8 @@ class _PartScreenState extends State<PartScreen> {
           Bubble(Speaker.mui, '금테를 두른 글자가 바로 손님 자신, 일간이에요. 손님은 ${fr.ilganLabel}이랍니다.', expression: 'smile'),
           const Bubble(Speaker.mui, '어떤 사람인지는 제1화에서 자세히 들려드릴게요.', expression: 'wink'),
         ]),
+        if (rb.visitChoice() case final c?)
+          Padding(padding: const EdgeInsets.only(bottom: panelGap), child: ChoicePanel(c)),
       ],
       // 2. 다섯 기운
       [
@@ -442,6 +444,8 @@ class _PartScreenState extends State<PartScreen> {
                   ),
           ),
           body: PhoneFrame(
+            child: ChoiceScope(
+            onPick: (k, id) => s.store.setChoice(widget.profileId, k, id),
             child: TabBarView(children: [
               for (var i = 0; i < titles.length; i++)
                 ListView(
@@ -450,6 +454,7 @@ class _PartScreenState extends State<PartScreen> {
                   children: [...pages[i], _next(context, tc, titles, i)],
                 ),
             ]),
+          ),
           ),
         );
       }),

@@ -80,11 +80,24 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                 child: ListTile(
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HomeShell(profileId: p.id))),
                   title: Text(p.name.isEmpty ? '손님' : p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text(
-                    '${p.birth.year}. ${p.birth.month}. ${p.birth.day} ${p.birth.lunar ? '음력' : '양력'} · '
-                    '${p.birth.hour == null ? '시간 모름' : '${p.birth.hour}:${p.birth.minute.toString().padLeft(2, '0')}'} · ${p.placeLabel}\n'
-                    '${store.allOpen(p.id, year) ? '전체 풀이 열림' : '무료 풀이 · 전체 풀이는 1,900원'}',
-                  ),
+                  subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(
+                      '${p.birth.year}. ${p.birth.month}. ${p.birth.day} ${p.birth.lunar ? '음력' : '양력'} · '
+                      '${p.birth.hour == null ? '시간 모름' : '${p.birth.hour}:${p.birth.minute.toString().padLeft(2, '0')}'} · ${p.placeLabel}\n'
+                      '${store.allOpen(p.id, year) ? '전체 풀이 열림' : '무료 풀이 · 전체 풀이는 1,900원'}',
+                    ),
+                    if (store.choicesOf(p.id)['epilogue_line'] case final line?)
+                      Container(
+                        margin: const EdgeInsets.only(top: 6),
+                        padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                        decoration: BoxDecoration(color: Palette.paper3, borderRadius: BorderRadius.circular(8)),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('마음에 남은 한 줄 · ${store.choicesOf(p.id)['epilogue_label'] ?? ''}',
+                              style: const TextStyle(color: Palette.red, fontSize: 12, fontWeight: FontWeight.w700)),
+                          Text(line, style: const TextStyle(fontSize: 13, height: 1.5, color: Palette.ink)),
+                        ]),
+                      ),
+                  ]),
                   isThreeLine: true,
                   trailing: PopupMenuButton<String>(
                     onSelected: (v) async {

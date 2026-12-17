@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
+import '../webtoon.dart' show ChoicePanel;
 import '../widgets.dart';
 import 'farewell.dart';
 import 'gate_input.dart';
@@ -80,8 +81,21 @@ class SummaryScreen extends StatelessWidget {
                 ),
               const SectionTitle('무이의 총평'),
               _Gift('${rb.displayName}님께', epi.verdict.text),
+              if (rb.epilogueChoice() case final c?)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: ChoicePanel(c, onPick: (id) async {
+                    final o = c.options.where((o) => o.id == id).firstOrNull;
+                    await s.store.setChoice(profileId, 'epilogue', id);
+                    if (o != null) {
+                      await s.store.setChoice(profileId, 'epilogue_label', o.label);
+                      await s.store.setChoice(profileId, 'epilogue_line', o.reply);
+                    }
+                  }),
+                ),
               if (epi.oneThing != null) _Gift('$year년, 딱 하나만', epi.oneThing!),
               const SizedBox(height: 12),
+              if (rb.focusClose() case final fc?) MuiSays(fc, expression: 'calm'),
               MuiSays(epi.farewell.text, expression: epi.farewell.expression),
               const SizedBox(height: 16),
               FilledButton(

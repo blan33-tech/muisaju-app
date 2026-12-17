@@ -19,7 +19,7 @@ class Bubble {
   const Bubble(this.who, this.text, {this.expression = 'calm'});
 }
 
-enum PanelKind { title, scene, closeUp, info }
+enum PanelKind { title, scene, closeUp, info, choice }
 
 class Panel {
   final PanelKind kind;
@@ -279,7 +279,7 @@ class EpisodeBuilder {
           for (final t in b.text.split('\n')) {
             _say(Bubble(Speaker.mui, t, expression: 'wink'), locked: b.locked);
           }
-          _guest(_react('empathy_hit', const ['맞아요… 딱 저예요.']), locked: b.locked);
+          if (!b.quiet) _guest(_react('empathy_hit', const ['맞아요… 딱 저예요.']), locked: b.locked);
         case BlockKind.tale:
           final lines = b.text.split('\n');
           _startScene(_tale++ % 3 == 2 ? _nextScene() : talePool[(seed + _tale) % talePool.length], caption: '예전 손님 이야기', locked: b.locked);
@@ -312,6 +312,11 @@ class EpisodeBuilder {
           _locked = b.locked;
           _say(Bubble(Speaker.mui, b.text, expression: 'smile'), locked: b.locked);
           _guest(_react('relieved', const ['왠지 위로가 되네요.']), locked: b.locked);
+        case BlockKind.choice:
+          // 손님이 버튼으로 답하는 컷: 화면에서 따로 그린다
+          _flush();
+          _muiRun = 0;
+          if (b.options.isNotEmpty) _panels.add(Panel(PanelKind.choice, info: b));
         case BlockKind.facts:
         case BlockKind.months:
         case BlockKind.note:

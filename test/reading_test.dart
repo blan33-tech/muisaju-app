@@ -24,8 +24,27 @@ void main() {
         hour: r.nextBool() ? r.nextInt(24) : null, minute: r.nextInt(60),
         gender: r.nextBool() ? Gender.male : Gender.female,
       ));
-      final rb = ReadingBuilder(Copy.instance, s, name: names[i % names.length], year: 2027);
+      // 선택지: 처음 만든 풀이에서 질문을 찾아 아무 답이나 고른 뒤 다시 만든다
+      final rb0 = ReadingBuilder(Copy.instance, s, name: names[i % names.length], year: 2027);
+      final asks = [
+        for (final ch in rb0.chapters()) ...ch.blocks.where((b) => b.kind == BlockKind.choice),
+        rb0.visitChoice()!, rb0.epilogueChoice()!,
+      ];
+      final picks = <String, String>{};
+      for (final q in asks) {
+        expect(q.options.length, inInclusiveRange(2, 4), reason: q.choiceKey);
+        picks[q.choiceKey!] = q.options[r.nextInt(q.options.length)].id;
+      }
+      final rb = ReadingBuilder(Copy.instance, s, name: names[i % names.length], year: 2027, picks: picks);
       final chs = rb.chapters();
+      final choiceTexts = <String>[
+        for (final q in [for (final ch in chs) ...ch.blocks.where((b) => b.kind == BlockKind.choice), rb.visitChoice()!, rb.epilogueChoice()!])
+          for (final o in q.options) '${q.text}${o.label}${o.reply}',
+        rb.focusClose() ?? '',
+      ];
+      for (final t in choiceTexts) {
+        expect(t.contains(RegExp(r'\{[a-z_]+\}')), isFalse, reason: t);
+      }
       expect(chs.length, 5);
       final texts = <String>[
         for (final ch in chs) ...[ch.title, ch.recap, ch.exampleLine, ch.teaser,

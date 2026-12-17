@@ -207,6 +207,8 @@ class BlockView extends StatelessWidget {
   Widget build(BuildContext context) {
     if (b.locked && !open) return const SizedBox.shrink();
     switch (b.kind) {
+      case BlockKind.choice:
+        return const SizedBox.shrink(); // 선택지는 웹툰 화면에서만
       case BlockKind.dialogue:
         return MuiSays(b.text, expression: b.expression);
       case BlockKind.heading:
