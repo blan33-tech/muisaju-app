@@ -124,12 +124,27 @@ class _SceneFill extends StatelessWidget {
       );
 }
 
-/// 무이 얼굴 클로즈업 (표정 시트에서 잘라 낸 얼굴)
+/// 무이 클로즈업: 말하는 장면 그림(scenes/talk_*), 없으면 표정 시트 얼굴
 class _CloseUp extends StatelessWidget {
   final String expression;
-  const _CloseUp(this.expression);
+  final String? scene;
+  const _CloseUp(this.expression, [this.scene]);
   @override
-  Widget build(BuildContext context) => AspectRatio(
+  Widget build(BuildContext context) {
+    final face = _face();
+    if (scene == null) return face;
+    return AspectRatio(
+      aspectRatio: 1.45,
+      child: Image.asset(
+        'assets/images/scenes/$scene.jpg',
+        fit: BoxFit.cover,
+        alignment: const Alignment(0, -0.55),
+        errorBuilder: (_, _, _) => face,
+      ),
+    );
+  }
+
+  Widget _face() => AspectRatio(
         aspectRatio: 2.2,
         child: Container(
           color: Palette.paper2,
@@ -174,7 +189,7 @@ class PanelView extends StatelessWidget {
       case PanelKind.closeUp:
         final img = p.kind == PanelKind.scene
             ? AspectRatio(aspectRatio: 4 / 4.4, child: _SceneFill(p.scene!))
-            : _CloseUp(p.expression);
+            : _CloseUp(p.expression, p.scene);
         return PanelFrame(
           color: p.kind == PanelKind.scene ? const Color(0xFFF7F3EA) : const Color(0xFFF1ECE1),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -242,8 +257,10 @@ class SealedPanels extends StatelessWidget {
 Widget scenePanel(String scene, List<Bubble> bubbles, {String? caption}) =>
     PanelView(Panel(PanelKind.scene, scene: scene, caption: caption, bubbles: bubbles));
 
-Widget closeUpPanel(List<Bubble> bubbles, {String? caption}) =>
-    PanelView(Panel(PanelKind.closeUp, caption: caption, bubbles: bubbles));
+final _prologueTalk = TalkPicker(1);
+
+Widget closeUpPanel(List<Bubble> bubbles, {String? caption}) => PanelView(Panel(PanelKind.closeUp,
+    scene: _prologueTalk.pick(bubbles.isEmpty ? 'calm' : bubbles.first.expression), caption: caption, bubbles: bubbles));
 
 /// 표·그래프 같은 위젯을 종이 컷에 담는다
 Widget paperPanel(Widget child, {String title = '무이가 펼쳐 보인 종이'}) => PanelFrame(

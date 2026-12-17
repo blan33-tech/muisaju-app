@@ -49,6 +49,40 @@ const Map<ChapterKey, List<String>> scenePool = {
   ChapterKey.yearly: ['cut10', 'ep_y1', 'ep_y2', 'ep_y3'],
 };
 
+/// 말하는 클로즈업 컷: 표정마다 돌려 쓰는 무이 상반신 그림
+const Map<String, List<String>> talkByExpression = {
+  'calm': ['talk_nod', 'talk_tea', 'talk_explain', 'talk_lean', 'talk_fan'],
+  'smile': ['talk_explain', 'talk_laugh', 'talk_point', 'talk_tea'],
+  'wink': ['talk_point', 'talk_fan', 'adv_1'],
+  'worry': ['talk_serious', 'em_1'],
+  'surprise': ['talk_point', 'talk_explain'],
+  'thinking': ['talk_fan', 'talk_lean'],
+};
+const List<String> examplePool = ['ex_1', 'ex_2', 'ex_3', 'ex_4', 'ep_g2'];
+const List<String> empathyPool = ['em_1', 'ep_g1', 'em_2', 'ep_g3'];
+const List<String> talePool = ['tale_1', 'tale_2'];
+const List<String> advicePool = ['adv_1', 'talk_point', 'talk_serious'];
+
+/// 클로즈업 그림을 차례로 고른다 (같은 그림이 이어지지 않게)
+class TalkPicker {
+  final Map<String, int> _n = {};
+  int _offset;
+  String? _last;
+  TalkPicker([this._offset = 0]);
+  String pick(String expression) => from(talkByExpression[expression] ?? talkByExpression['calm']!, expression);
+  String from(List<String> pool, [String key = '_']) {
+    final i = (_n[key] ?? 0) + _offset;
+    _n[key] = (_n[key] ?? 0) + 1;
+    var s = pool[i % pool.length];
+    if (s == _last && pool.length > 1) {
+      s = pool[(i + 1) % pool.length];
+      _n[key] = _n[key]! + 1;
+    }
+    _last = s;
+    return s;
+  }
+}
+
 const Map<ChapterKey, String> coverScene = {
   ChapterKey.personality: 'cut09',
   ChapterKey.wealth: 'ep_w1',
@@ -97,7 +131,10 @@ class EpisodeBuilder {
 
   /// 문구 파일의 guest_reactions (empathy_hit, curious, worried, relieved, happy, tale_lead)
   final Map<String, List<String>> reactions;
-  EpisodeBuilder(this.ch, {this.seed = 0, this.reactions = const {}});
+  EpisodeBuilder(this.ch, {this.seed = 0, this.reactions = const {}}) : _talk = TalkPicker(seed * 2);
+  final TalkPicker _talk;
+  int _ex = 0, _em = 0, _tale = 0, _adv = 0;
+  String? _closeUpScene;
 
   String _react(String kind, List<String> fallback) {
     final l = reactions[kind];
@@ -128,7 +165,13 @@ class EpisodeBuilder {
       return;
     }
     final kind = _hasImage ? PanelKind.scene : PanelKind.closeUp;
-    _panels.add(Panel(kind, scene: _hasImage ? _scene : null, caption: _caption, bubbles: List.of(_bubbles), locked: _locked));
+    String? scene = _scene;
+    if (!_hasImage) {
+      final e = _bubbles.firstWhere((b) => b.who == Speaker.mui, orElse: () => _bubbles.isEmpty ? const Bubble(Speaker.mui, '') : _bubbles.first).expression;
+      scene = _closeUpScene ?? _talk.pick(e);
+    }
+    _closeUpScene = null;
+    _panels.add(Panel(kind, scene: scene, caption: _caption, bubbles: List.of(_bubbles), locked: _locked));
     _bubbles.clear();
     _caption = null;
     _scene = null;
@@ -170,7 +213,7 @@ class EpisodeBuilder {
             _say(Bubble(Speaker.mui, t, expression: 'calm'), locked: b.locked);
           }
         case BlockKind.example:
-          _startScene('ep_g1', caption: '예를 들면', locked: b.locked);
+          _startScene(examplePool[(seed + _ex++) % examplePool.length], caption: '예를 들면', locked: b.locked);
           _bubbles.add(Bubble(Speaker.guest, _react('curious', _guestOnExample)));
           for (final t in splitForBubbles(b.text, max: 100)) {
             _say(Bubble(Speaker.mui, t, expression: 'smile'), locked: b.locked);
@@ -179,19 +222,20 @@ class EpisodeBuilder {
           _flush();
           _locked = b.locked;
           _caption = '무이의 한마디';
+          _closeUpScene = advicePool[(seed + _adv++) % advicePool.length];
           _bubbles.add(Bubble(Speaker.guest, _pick(_guestOnAdvice)));
           for (final t in splitForBubbles(b.text, max: 100)) {
             _say(Bubble(Speaker.mui, t, expression: 'wink'), locked: b.locked);
           }
         case BlockKind.empathy:
-          _startScene('ep_g1', caption: '이런 적 있지요?', locked: b.locked);
+          _startScene(empathyPool[(seed + _em++) % empathyPool.length], caption: '이런 적 있지요?', locked: b.locked);
           for (final t in b.text.split('\n')) {
             _say(Bubble(Speaker.mui, t, expression: 'wink'), locked: b.locked);
           }
           _say(Bubble(Speaker.guest, _react('empathy_hit', const ['맞아요… 딱 저예요.'])), locked: b.locked);
         case BlockKind.tale:
           final lines = b.text.split('\n');
-          _startScene(_nextScene(), caption: '예전 손님 이야기', locked: b.locked);
+          _startScene(_tale++ % 3 == 2 ? _nextScene() : talePool[(seed + _tale) % talePool.length], caption: '예전 손님 이야기', locked: b.locked);
           for (var i = 0; i < lines.length; i++) {
             _say(Bubble(Speaker.mui, lines[i], expression: i == lines.length - 1 ? 'smile' : 'calm'), locked: b.locked);
             if (i == 1 && lines.length > 2) {
