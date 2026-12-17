@@ -22,6 +22,11 @@ class Copy {
     if (_cached != null) return _cached!;
     final b = jsonDecode(await rootBundle.loadString('assets/copy/yeonhwa_copy.json')) as Map<String, dynamic>;
     final e = jsonDecode(await rootBundle.loadString('assets/copy/mui_extra.json')) as Map<String, dynamic>;
+    try {
+      // v0.7 보강 문구: 같은 키 구조에 새 필드만 더한다
+      final plus = jsonDecode(await rootBundle.loadString('assets/copy/mui_extra_plus.json')) as Map<String, dynamic>;
+      mergeInto(e, plus);
+    } catch (_) {}
     return _cached = Copy(b, e);
   }
 
@@ -44,4 +49,17 @@ String fill(String s, Map<String, String> v) {
   var out = s;
   v.forEach((k, val) => out = out.replaceAll('{$k}', val));
   return out;
+}
+
+/// 보강 문구를 기존 문구에 깊게 합친다 (기존 값은 그대로, 없는 필드만 더함)
+void mergeInto(Map<String, dynamic> to, Map<String, dynamic> from) {
+  from.forEach((k, v) {
+    if (k == 'meta') return;
+    final cur = to[k];
+    if (cur is Map<String, dynamic> && v is Map<String, dynamic>) {
+      mergeInto(cur, v);
+    } else if (cur == null) {
+      to[k] = v;
+    }
+  });
 }

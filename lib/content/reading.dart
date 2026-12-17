@@ -104,7 +104,14 @@ class MonthInfo {
   final String text;
   final String? mark; // 'good' | 'rest' | null
   final String? markNote;
-  const MonthInfo(this.index, this.solarYear, this.solarMonth, this.ganji, this.tenGod, this.keyword, this.text, this.mark, this.markNote);
+
+  /// 보강 문구 (잠금): 상세, 해 볼 것, 피할 것, 나이대 한마디
+  final String? detail;
+  final List<String> doList;
+  final String? dont;
+  final String? ageTip;
+  const MonthInfo(this.index, this.solarYear, this.solarMonth, this.ganji, this.tenGod, this.keyword, this.text, this.mark, this.markNote,
+      {this.detail, this.doList = const [], this.dont, this.ageTip});
 }
 
 class Chapter {
@@ -360,14 +367,17 @@ class ReadingBuilder {
 
   /// summary(무료) + detail[0](무료) + 나머지 detail·example·advice(유료)
   List<Block> _story(Map<String, dynamic> m,
-      {String? heading, String? exampleOverride, String? scene, String? flowKey, List<Block> extraLocked = const [], String? choiceKey, String? taleTopic}) {
+      {String? heading, String? exampleOverride, String? scene, String? flowKey, List<Block> extraLocked = const [], String? choiceKey, String? taleTopic,
+      bool ageTip = false}) {
     final teenOrSenior = band == 'teen' || band == 'senior';
     final rawDetail = m['detail_$band'] ?? m['detail'];
     var detail = rawDetail is String ? [rawDetail] : (rawDetail as List?)?.cast<String>() ?? const <String>[];
     // 10대·60세 이상에겐 일간의 '일하는 모습'(detail[1])을 빼고 나이대 풀이로 대신
     if (identical(m, ilgan) && teenOrSenior && detail.length > 1) detail = [detail[0], ...detail.skip(2)];
     final ex = exampleOverride ?? (m['example_$band'] ?? m['example']) as String?;
-    final byAge = _byAge(m);
+    // ageTip: 나이대 문장을 첫 해설 대신 쓰지 않고, 조언 앞의 나이대 한마디로 쓴다 (재물·인연·이름 보강 문구)
+    final byAge = ageTip ? const <Block>[] : _byAge(m);
+    final String? tip = ageTip ? ((m['by_age'] as Map?)?[band] as String?) : null;
     return [
       if (heading != null) Block(BlockKind.heading, f(heading), scene: scene),
       if (m['summary'] != null) Block(BlockKind.dialogue, f(m['summary']), expression: m['expression'] ?? 'calm'),
@@ -381,6 +391,7 @@ class ReadingBuilder {
       ...extraLocked,
       if (ex != null) Block(BlockKind.example, f(ex), locked: true),
       ..._tales(m, topic: taleTopic),
+      if (tip != null) Block(BlockKind.paragraph, f(tip), locked: true),
       if (m['advice'] != null) Block(BlockKind.advice, f(m['advice']), locked: true),
       if (m['comfort'] != null) Block(BlockKind.comfort, f(m['comfort']), expression: 'smile'),
       if (flowKey != null) ..._conclude(flowKey),
@@ -644,7 +655,7 @@ class ReadingBuilder {
 
     final blocks = <Block>[
       ..._intro(c.lines(w['intro'] as List)),
-      ..._story(t, heading: t['label'], scene: 'ep_w1'),
+      ..._story(t, heading: t['label'], scene: 'ep_w1', ageTip: true),
       Block(BlockKind.heading, '돈을 만들고, 쥐고, 지키는 기운', scene: 'ep_w3'),
       Block(BlockKind.facts, '', facts: [
         ('재주 (식신·상관)', '$sik개'),
@@ -680,6 +691,9 @@ class ReadingBuilder {
     return _chapter(ChapterKey.wealth, blocks, '재물은 ${t['recap']}이에요.', _firstSentence(f(t['example'])));
   }
 
+  /// 개수 0=none, 1~2=some, 3+=many 문장
+  String? _countLine(dynamic m, int n) => m is Map ? m[n == 0 ? 'none' : (n >= 3 ? 'many' : 'some')] as String? : null;
+
   Chapter relations() {
     final r = x['relations'];
     final male = saju.input.gender == Gender.male;
@@ -707,19 +721,31 @@ class ReadingBuilder {
       if (!teen) ...[
         Block(BlockKind.heading, '배우자 자리 (일지 ${branchHanja[saju.day.branch]})', scene: 'ep_r2'),
         Block(BlockKind.dialogue, f(palace), expression: 'smile'),
+        if (r['palace_example']?[a.spousePalaceTenGod] case final String ex) Block(BlockKind.example, f(ex)),
         ..._chapterChoice('sipsin'),
-        ..._story(s, heading: '짝의 별, $star', scene: 'ep_r1', extraLocked: [
+        ..._story(s, heading: '짝의 별, $star', scene: 'ep_r1', ageTip: true, extraLocked: [
           if (spouseV5?[spouseKey] is String) Block(BlockKind.paragraph, f(spouseV5![spouseKey]), locked: true),
           if (love != null && age < 60) Block(BlockKind.paragraph, f(love), locked: true),
         ]),
       ],
+      // 10대: 배우자 이야기 대신 '친구와 마음'
+      if (teen && r['teen'] is Map) ...[
+        Block(BlockKind.heading, '친구와 마음', scene: 'ep_r2'),
+        Block(BlockKind.dialogue, f(r['teen']['friends_intro']), expression: 'smile'),
+        if (r['teen']['palace_teen']?[a.spousePalaceTenGod] case final String t) Block(BlockKind.dialogue, f(t), expression: 'calm'),
+        if (r['teen']['empathy'] is List) Block(BlockKind.empathy, (r['teen']['empathy'] as List).cast<String>().map(f).join('\n'), expression: 'wink'),
+        ..._chapterChoice('sipsin'),
+        if (r['teen']['advice'] is String) Block(BlockKind.advice, f(r['teen']['advice']), locked: true),
+      ],
       Block(BlockKind.heading, r['friends_title'], scene: 'ep_g1'),
       Block(BlockKind.dialogue, f(_sip('비견', 'basic')), expression: 'calm'),
-      if (teen) ..._chapterChoice('sipsin'),
+      if (teen && r['teen'] is! Map) ..._chapterChoice('sipsin'),
+      if (_countLine(r['friends_lines'], a.groupCount(0)) case final t?) Block(BlockKind.dialogue, f(t), expression: 'smile'),
       group('비견', '겁재', a.groupCount(0)),
       Block(BlockKind.example, f(_sip('비견', 'example')), locked: true),
       Block(BlockKind.heading, r['mentors_title']),
       Block(BlockKind.dialogue, f(_sip('정인', 'basic')), expression: 'calm'),
+      if (_countLine(r['mentors_lines'], a.groupCount(4)) case final t?) Block(BlockKind.dialogue, f(t), expression: 'smile'),
       group(saju.tenGodCount['정인']! >= saju.tenGodCount['편인']! ? '정인' : '편인', '', a.groupCount(4)),
       Block(BlockKind.example, f(_sip('정인', 'example')), locked: true),
       if (!teen) ...[
@@ -772,7 +798,12 @@ class ReadingBuilder {
       final verdict = els.contains(a.yongsin) ? 'helps' : (overflow * 2 >= els.length ? 'clashes' : 'neutral');
       final v = Map<String, dynamic>.from(n['verdict'][verdict]);
       v['summary'] = fill(v['summary'], {'yong': elementPlain[a.yongsin]!});
-      blocks.addAll(_story(v, heading: '사주와의 어울림', scene: 'ep_n2'));
+      // 보강 문구: 예시를 번갈아, 이름 사연은 판정에 맞는 것만
+      final exs = [if (v['example'] is String) v['example'] as String, ...((v['examples'] as List?)?.cast<String>() ?? const [])];
+      final ex = exs.isEmpty ? null : fill(exs[variant % exs.length], {'yong': elementPlain[a.yongsin]!});
+      final tales = (n['tales'] as List?)?.cast<Map<String, dynamic>>().where((t) => (t['verdict'] as List).contains(verdict)).toList();
+      if (tales != null && tales.isNotEmpty) v['tales'] = tales;
+      blocks.addAll(_story(v, heading: '사주와의 어울림', scene: 'ep_n2', exampleOverride: ex, ageTip: true));
 
       // 소리 흐름
       String? flowGood;
@@ -794,7 +825,8 @@ class ReadingBuilder {
             : (clashPair != null ? fill(n['flow_clash'], {'pair': clashPair}) : n['flow_plain']),
         locked: true,
       ));
-      blocks.add(Block(BlockKind.advice, fill(n['nickname'], {'sounds': soundsOf[a.yongsin]!}), locked: true));
+      final nickEx = n['nickname_examples']?[a.yongsin.name] as String?;
+      blocks.add(Block(BlockKind.advice, '${fill(n['nickname'], {'sounds': soundsOf[a.yongsin]!})}${nickEx == null ? '' : ' ${f(nickEx)}'}', locked: true));
       blocks.add(Block(BlockKind.note, n['school_note']));
       recap = '이름은 ${verdict == 'helps' ? '불릴 때마다 보약이 되는 소리' : verdict == 'clashes' ? '별명으로 균형을 맞추면 좋은 소리' : '사주와 무난하게 어울리는 소리'}예요.';
       example = _firstSentence(f(v['example']));
@@ -815,6 +847,9 @@ class ReadingBuilder {
       return s.year * 12 + s.month >= anchor.year * 12 + anchor.month;
     });
     final list = all.sublist(startIdx, startIdx + 12);
+    final seenGod = <String, int>{};
+    final seenMark = <String, int>{};
+    String? rot(dynamic l, int k) => l is List && l.isNotEmpty ? l[k % l.length] as String : null;
     for (var i = 0; i < list.length; i++) {
       final p = list[i].pillar;
       final tg = tenGodOf(saju.dayStem, p.stem);
@@ -824,12 +859,26 @@ class ReadingBuilder {
       final rest = !good && (p.stemElement == a.gisin && p.branchElement == a.gisin);
       final start = list[i].startsAt.toUtc().add(const Duration(hours: 9));
       final solarMonth = start.month;
+      // 같은 십신이 두 번째 나오면 alt 문장, 같은 표시가 되풀이되면 alt 메모로 돌려 쓴다
+      final godSeen = seenGod[tg] ?? 0;
+      seenGod[tg] = godSeen + 1;
+      final text = godSeen > 0 ? (rot(m['alt'], godSeen - 1) ?? m['text']) : m['text'];
+      final mk = good ? 'good' : (rest ? 'rest' : 'plain');
+      final markSeen = seenMark[mk] ?? 0;
+      seenMark[mk] = markSeen + 1;
+      final String? note = switch (mk) {
+        'good' => fill((markSeen > 0 ? rot(marks['good_note_alt'], markSeen - 1) : null) ?? marks['good_note'], {'yong': elementPlain[a.yongsin]!}),
+        'rest' => fill((markSeen > 0 ? rot(marks['rest_note_alt'], markSeen - 1) : null) ?? marks['rest_note'], {'gi': elementPlain[a.gisin]!}),
+        _ => rot(marks['plain_note'], markSeen),
+      };
       out.add(MonthInfo(
-        i, start.year, solarMonth, '${p.ko}월', tg, m['keyword'], m['text'],
+        i, start.year, solarMonth, '${p.ko}월', tg, m['keyword'], f(text),
         good ? 'good' : (rest ? 'rest' : null),
-        good
-            ? fill(marks['good_note'], {'yong': elementPlain[a.yongsin]!})
-            : (rest ? fill(marks['rest_note'], {'gi': elementPlain[a.gisin]!}) : null),
+        note == null ? null : f(note),
+        detail: m['detail'] is String ? f(m['detail']) : null,
+        doList: [for (final d in (m['do'] as List?) ?? const []) f(d as String)],
+        dont: m['dont'] is String ? f(m['dont']) : null,
+        ageTip: (m['by_age'] as Map?)?[band] is String ? f(m['by_age'][band]) : null,
       ));
     }
     return out;
@@ -848,11 +897,97 @@ class ReadingBuilder {
           choiceKey: 'yearly',
           taleTopic: yearlyFocus,
           extraLocked: [if (combo != null) Block(BlockKind.paragraph, combo, locked: true)]),
+      ..._clashCombine(),
       Block(BlockKind.heading, '열두 달의 바람', scene: 'ep_y1'),
       Block(BlockKind.dialogue, '달을 누르면 그달의 풀이가 펼쳐져요. 한 단어는 누구나 볼 수 있고, 달마다 풀이는 봉인을 풀면 보여요.'),
       Block(BlockKind.months, '', months: months()),
     ];
     return _chapter(ChapterKey.yearly, blocks, '$year년은 ${y['recap']}예요.', _firstSentence(f(y['example'])));
+  }
+
+  /// 올해 지지와 손님 사주 네 기둥 지지의 충·육합·삼합 (보강 문구 clash_combine).
+  /// 여러 개면 일지>월지>년지>시지 순으로 하나만 자세히, 나머지는 여는 말만.
+  List<Block> _clashCombine() {
+    final cc = x['clash_combine'] as Map<String, dynamic>?;
+    if (cc == null) return const [];
+    final yb = yearPillarOf(year).branch;
+    String? relOf(int b) {
+      if ((b + 6) % 12 == yb) return 'clash';
+      if ((b + yb) % 12 == 1) return 'six';
+      if (b != yb && b % 4 == yb % 4) return 'three';
+      return null;
+    }
+
+    final spots = <(String, int)>[
+      ('day', saju.day.branch),
+      ('month', saju.month.branch),
+      ('year', saju.year.branch),
+      if (saju.hour != null) ('hour', saju.hour!.branch),
+    ];
+    final hits = [for (final (pos, b) in spots) if (relOf(b) case final r?) (pos, r)];
+    final animal = branchAnimalKo[saju.year.branch];
+    final v = {'birth_animal': animal};
+    final out = <Block>[Block(BlockKind.heading, '올해 바람과 손님 사주', scene: 'ep_y2')];
+    if (hits.isEmpty) {
+      out.add(Block(BlockKind.dialogue, f(cc['none'] as String), expression: 'calm'));
+    } else {
+      final (pos, rel) = hits.first;
+      final m = cc[rel] as Map<String, dynamic>;
+      final pw = {'pos_word': cc['position_word'][pos] as String};
+      out.add(Block(BlockKind.dialogue, f(fill(m['intro'] as String, pw)), expression: rel == 'clash' ? 'calm' : 'smile'));
+      // 10대·60세 이상은 나이에 맞는 문장으로
+      final spec = (band == 'teen' || band == 'senior') && m[band] is Map
+          ? m[band] as Map
+          : (m[pos] is Map ? m[pos] as Map : m);
+      if (spec['text'] is String) out.add(Block(BlockKind.paragraph, f(fill(spec['text'], pw))));
+      for (final (p2, r2) in hits.skip(1)) {
+        final w2 = {'pos_word': cc['position_word'][p2] as String};
+        out.add(Block(BlockKind.paragraph, f(fill(cc[r2]['intro'] as String, w2)), locked: true));
+      }
+      if (m['example'] is String) out.add(Block(BlockKind.example, f(m['example']), locked: true));
+      if (spec['advice'] is String) out.add(Block(BlockKind.advice, f(fill(spec['advice'], pw)), locked: true));
+    }
+    final ddi = cc['ddi'] as Map?;
+    if (ddi != null) {
+      final b = saju.year.branch;
+      final t = (b + 6) % 12 == yb ? ddi['clash'] : (b == yb ? ddi['same'] : null);
+      if (t is String) out.add(Block(BlockKind.dialogue, f(fill(t, v)), expression: 'wink'));
+    }
+    return out;
+  }
+
+  /// 지금 대운 이야기 (보강 문구 daeun_detail·daeun_phase·daeun_transition). 무료.
+  ({List<String> lines, String? example, List<String> transition})? daeunStory(DateTime now) {
+    final cur = a.currentDaeun(now);
+    final dd = x['daeun_detail'] as Map?;
+    if (cur == null || dd == null || dd[cur.stemTenGod] == null) return null;
+    final d = dd[cur.stemTenGod] as Map;
+    final labels = x['daeun'] as Map;
+    final tr = x['daeun_transition'] as Map?;
+    final phaseKey = cur.age < 20 ? 'early' : (cur.age < 40 ? 'young' : (cur.age < 60 ? 'mid' : 'late'));
+    final phase = x['daeun_phase']?[phaseKey]?[cur.stemTenGod] as String?;
+    final i = saju.daeun.indexOf(cur);
+    final next = i >= 0 && i + 1 < saju.daeun.length ? saju.daeun[i + 1] : null;
+    final near = next != null && next.startsAt.difference(now).inDays <= 730;
+    final vars = {
+      'cur_label': '${labels[cur.stemTenGod]}',
+      if (next != null) 'next_label': '${labels[next.stemTenGod]}',
+      if (next != null) 'next_years': '${next.startsAt.toUtc().add(const Duration(hours: 9)).year}',
+    };
+    return (
+      lines: [
+        if (tr?['current_open'] is List) f(fill(_pickStable(tr!['current_open'], 'daeun_open'), vars)),
+        f(d['summary'] as String),
+        if ((d['detail'] as List?)?.isNotEmpty ?? false) f((d['detail'] as List).first as String),
+        if (phase != null) f(phase),
+      ],
+      example: d['example'] is String ? f(d['example']) : null,
+      transition: [
+        if (near && tr?['near'] is List) ...[for (final l in tr!['near'] as List) f(fill(l as String, vars))],
+        if (near && tr?['advice'] is String) f(tr!['advice']),
+        if (!near && d['advice'] is String) f(d['advice']),
+      ],
+    );
   }
 
   // ─── 정리 장면 ─────────────────────────────────────────

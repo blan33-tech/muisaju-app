@@ -256,6 +256,11 @@ class _PartScreenState extends State<PartScreen> {
     return out;
   }
 
+  /// 말풍선 세 개씩 클로즈업 컷으로
+  List<Widget> _chunks(List<Bubble> bs) => [
+        for (var i = 0; i < bs.length; i += 3) closeUpPanel(bs.sublist(i, (i + 3).clamp(0, bs.length))),
+      ];
+
   List<Bubble> _mui(String text, {String expression = 'calm', int max = 100}) =>
       [for (final t in splitForBubbles(text, max: max)) Bubble(Speaker.mui, t, expression: expression)];
 
@@ -334,6 +339,12 @@ class _PartScreenState extends State<PartScreen> {
             ],
           ),
         ), title: '대운 두루마리 (옆으로 넘겨 보세요)'),
+        if (rb.daeunStory(DateTime.now()) case final ds?) ...[
+          ..._chunks([for (final l in ds.lines) ..._mui(l, max: 110)]),
+          if (ds.example != null)
+            ..._beat('ex_3', '예를 들면', [const Bubble(Speaker.guest, '예를 들면요?'), ..._mui(ds.example!, expression: 'smile')]),
+          ..._chunks([for (final l in ds.transition) ..._mui(l, expression: 'wink')]),
+        ],
       ],
       // 4. 올해 한 줄
       [

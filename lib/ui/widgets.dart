@@ -335,11 +335,22 @@ class _MonthGridState extends State<MonthGrid> {
             const SizedBox(height: 6),
             if (widget.open) ...[
               Text(m.text, style: const TextStyle(height: 1.7)),
+              if (m.detail != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(m.detail!, style: const TextStyle(height: 1.7))),
+              if (m.doList.isNotEmpty || m.dont != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    for (final d in m.doList) Text('○ 해 보기: $d', style: const TextStyle(height: 1.6)),
+                    if (m.dont != null) Text('× 피하기: ${m.dont}', style: const TextStyle(height: 1.6, color: Palette.muted)),
+                  ]),
+                ),
+              if (m.ageTip != null)
+                Padding(padding: const EdgeInsets.only(top: 6), child: Text('무이의 한마디: ${m.ageTip}', style: const TextStyle(height: 1.6, color: Palette.red))),
               if (m.markNote != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                      '${m.mark == 'good' ? '◎ 힘이 실리는 달' : '△ 쉬어 갈 달'}: ${m.markNote}',
+                      m.mark == null ? m.markNote! : '${m.mark == 'good' ? '◎ 힘이 실리는 달' : '△ 쉬어 갈 달'}: ${m.markNote}',
                       style: TextStyle(color: m.mark == 'good' ? Palette.red : Palette.muted, height: 1.6)),
                 ),
             ] else

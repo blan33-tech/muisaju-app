@@ -9,10 +9,9 @@ import 'package:muisaju/engine/saju.dart';
 
 void main() {
   setUpAll(() {
-    Copy.setForTest(Copy(
-      jsonDecode(File('assets/copy/yeonhwa_copy.json').readAsStringSync()),
-      jsonDecode(File('assets/copy/mui_extra.json').readAsStringSync()),
-    ));
+    final extra = jsonDecode(File('assets/copy/mui_extra.json').readAsStringSync()) as Map<String, dynamic>;
+    mergeInto(extra, jsonDecode(File('assets/copy/mui_extra_plus.json').readAsStringSync()) as Map<String, dynamic>);
+    Copy.setForTest(Copy(jsonDecode(File('assets/copy/yeonhwa_copy.json').readAsStringSync()), extra));
   });
 
   test('무작위 2천 명: 다섯 장이 모두 만들어지고 자리 표시가 남지 않는다', () {
@@ -53,6 +52,8 @@ void main() {
         rb.free().yongsinText,
         for (final l in rb.summaryPanels(allPaid: false)) l.text,
         rb.today(DateTime(2026, 12, 16)).text,
+        for (final m in rb.months()) ...[m.detail ?? '', ...m.doList, m.dont ?? '', m.ageTip ?? ''],
+        if (rb.daeunStory(DateTime(2026, 12, 17)) case final d?) ...[...d.lines, d.example ?? '', ...d.transition],
         rb.threeGifts().strength, rb.threeGifts().caution, rb.threeGifts().yearNote,
       ];
       for (final t in texts) {
