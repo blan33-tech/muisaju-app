@@ -49,6 +49,14 @@ const Map<ChapterKey, List<String>> scenePool = {
   ChapterKey.yearly: ['cut10', 'ep_y1', 'ep_y2', 'ep_y3'],
 };
 
+const _guestOnTaleEnd = ['와, 그분 잘 풀리셨네요.', '저도 해 볼 수 있을 것 같아요.', '왠지 제 이야기 같아요.', '그런 방법이 있었네요.'];
+const _muiTaleClose = [
+  '그분 이야기, 남 일 같지 않지요? 손님도 작은 것 하나부터 바꿔 보시면 돼요.',
+  '같은 기운을 타고나도 이야기는 이렇게 달라진답니다. 손님 이야기도 그래요.',
+  '그분도 처음엔 반신반의하셨어요. 그런데 작은 한 걸음이 결국 길이 되더라고요.',
+  '이 이야기는 여기까지예요. 다음 장은 손님이 써 내려가실 차례지요.',
+];
+
 /// 말하는 클로즈업 컷: 표정마다 돌려 쓰는 무이 상반신 그림
 const Map<String, List<String>> talkByExpression = {
   'calm': ['talk_nod', 'talk_tea', 'talk_explain', 'talk_lean', 'talk_fan'],
@@ -242,6 +250,10 @@ class EpisodeBuilder {
               _say(Bubble(Speaker.guest, _react('tale_lead', const ['그래서요?'])), locked: b.locked);
             }
           }
+          // 이야기 끝맺음: 손님 반응 + 무이가 손님 이야기로 이어 주는 말
+          _say(Bubble(Speaker.guest, _react('tale_end', _guestOnTaleEnd)), locked: b.locked);
+          _say(Bubble(Speaker.mui, _pick(_muiTaleClose), expression: 'smile'), locked: b.locked);
+          _flush();
         case BlockKind.comfort:
           _flush();
           _locked = b.locked;

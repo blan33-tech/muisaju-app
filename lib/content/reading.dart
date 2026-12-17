@@ -439,9 +439,19 @@ class ReadingBuilder {
     return _chapter(ChapterKey.name, blocks, recap, example);
   }
 
-  List<MonthInfo> months() {
+  /// 열두 달: 이번 달부터 열두 달 (예: 2026년 12월 ~ 2027년 11월).
+  /// 보는 날이 운세 해를 지나 버렸으면 그해 1월부터.
+  List<MonthInfo> months({DateTime? now}) {
     final out = <MonthInfo>[];
-    final list = monthPillarsOf(year);
+    var anchor = (now ?? DateTime.now());
+    if (anchor.year > year) anchor = DateTime(year, 1, 1);
+    final all = [for (var y = anchor.year - 1; y <= anchor.year + 1; y++) ...monthPillarsOf(y)];
+    DateTime kst(DateTime d) => d.toUtc().add(const Duration(hours: 9));
+    final startIdx = all.indexWhere((e) {
+      final s = kst(e.startsAt);
+      return s.year * 12 + s.month >= anchor.year * 12 + anchor.month;
+    });
+    final list = all.sublist(startIdx, startIdx + 12);
     for (var i = 0; i < list.length; i++) {
       final p = list[i].pillar;
       final tg = tenGodOf(saju.dayStem, p.stem);
