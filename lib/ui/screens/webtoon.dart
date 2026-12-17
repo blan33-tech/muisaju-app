@@ -352,12 +352,21 @@ class _PartScreenState extends State<PartScreen> {
       final sub = Chapter(ch.key, ch.title, ch.teaser, ch.scene, secs[i].blocks, ch.recap, ch.exampleLine);
       final ep = EpisodeBuilder(sub, seed: ch.key.index * 3 + i, reactions: reactions, used: used).build();
       final out = <Widget>[];
+      var inPaid = false;
       for (final g in groupPanels(ep.panels.skip(1).toList(), open: open)) {
         if (g.sealed) {
           out.add(SealedPanels(g.panels, onTap: buy));
         } else {
           for (final p in g.panels) {
-            out.add(PanelView(p, infoBuilder: (p) => BlockView(p.info!, open: true)));
+            final view = PanelView(p, infoBuilder: (p) => BlockView(p.info!, open: true));
+            // 결제로 열린 부분: '봉인 풀림' 표시 + 왼쪽 금 띠로 무료 부분과 구분
+            if (p.locked && open) {
+              if (!inPaid) out.add(const UnsealedTag());
+              out.add(UnsealedFrame(child: view));
+            } else {
+              out.add(view);
+            }
+            inPaid = p.locked && open;
           }
         }
       }

@@ -225,6 +225,30 @@ class BlockView extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Text(b.text, style: const TextStyle(fontSize: 12.5, color: Palette.muted)),
         );
+      case BlockKind.prescription:
+        return Container(
+          margin: const EdgeInsets.symmetric(vertical: 6),
+          decoration: BoxDecoration(color: Palette.wood, border: Border.all(color: Palette.gold, width: 1.5)),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Row(children: [
+              SealStamp('方', size: 26),
+              SizedBox(width: 8),
+              Text('무이의 맞춤 처방', style: TextStyle(fontFamily: 'SongMyung', fontSize: 18, color: Palette.goldLight)),
+            ]),
+            const SizedBox(height: 6),
+            for (final (k, v) in b.facts)
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: const BoxDecoration(border: Border(top: BorderSide(color: Palette.goldDim, width: 0.6))),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(k, style: const TextStyle(color: Palette.gold, fontSize: 12.5, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 2),
+                  Text(v, style: const TextStyle(fontSize: 15, height: 1.5)),
+                ]),
+              ),
+          ]),
+        );
       case BlockKind.facts:
         return Container(
           margin: const EdgeInsets.symmetric(vertical: 6),
@@ -387,6 +411,13 @@ class SealBox extends StatelessWidget {
           ]),
           const SizedBox(height: 8),
           Text(chapter.teaser, style: const TextStyle(color: Palette.ink, height: 1.6)),
+          if (chapter.blocks.where((b) => b.kind == BlockKind.prescription).firstOrNull case final rx?) ...[
+            const SizedBox(height: 10),
+            const Text('봉인을 풀면 손님 사주에 맞춘 처방이 나와요', style: TextStyle(color: Palette.gold, fontSize: 13, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            for (final (k, _) in rx.facts.take(5))
+              Text('·  $k: ▒▒▒▒▒', style: const TextStyle(color: Palette.ink2, fontSize: 13.5, height: 1.6)),
+          ],
           const SizedBox(height: 14),
           FilledButton(
             onPressed: busy ? null : onBuy,

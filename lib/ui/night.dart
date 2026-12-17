@@ -288,3 +288,31 @@ class NightBack extends StatelessWidget {
         icon: const LineIcon(LineIconKind.back, size: 22),
       );
 }
+
+/// 결제로 열린 이야기의 시작 표시
+class UnsealedTag extends StatelessWidget {
+  const UnsealedTag({super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(children: [
+          const SealStamp('開', size: 30),
+          const SizedBox(width: 8),
+          const Text('봉인이 풀린 이야기', style: TextStyle(fontFamily: 'SongMyung', fontSize: 17, color: Palette.goldLight)),
+          const SizedBox(width: 8),
+          Expanded(child: Container(height: 1, color: Palette.gold)),
+        ]),
+      );
+}
+
+/// 결제로 열린 컷: 왼쪽 금 띠
+class UnsealedFrame extends StatelessWidget {
+  final Widget child;
+  const UnsealedFrame({super.key, required this.child});
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.only(left: 8),
+        decoration: const BoxDecoration(border: Border(left: BorderSide(color: Palette.gold, width: 3))),
+        child: child,
+      );
+}

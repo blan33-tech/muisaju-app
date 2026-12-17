@@ -318,6 +318,7 @@ class EpisodeBuilder {
           _muiRun = 0;
           if (b.options.isNotEmpty) _panels.add(Panel(PanelKind.choice, info: b));
         case BlockKind.facts:
+        case BlockKind.prescription:
         case BlockKind.months:
         case BlockKind.note:
           _flush();

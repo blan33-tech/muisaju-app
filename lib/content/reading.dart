@@ -16,7 +16,7 @@ enum ChapterKey { personality, wealth, relations, name, yearly }
 const String fullProductId = 'reading_full';
 const int fullPriceKrw = 1900;
 
-enum BlockKind { dialogue, heading, paragraph, example, advice, facts, months, note, empathy, tale, comfort, pair, conclusion, choice }
+enum BlockKind { dialogue, heading, paragraph, example, advice, facts, months, note, empathy, tale, comfort, pair, conclusion, choice, prescription }
 
 /// 손님이 버튼으로 답하는 선택지 하나 (문구 v0.6 choices)
 class ChoiceOpt {
@@ -617,6 +617,7 @@ class ReadingBuilder {
       ..._pair('yongsin'),
       Block(BlockKind.note, '신강·신약과 용신은 억부법으로 본 간이 판단이에요. 학파에 따라 다르게 볼 수 있어요.'),
       ..._conclude('yongsin'),
+      ..._rxPersonality(),
     ];
     return _chapter(ChapterKey.personality, blocks, '손님은 ${ilgan['recap']}이에요.', _firstSentence(f(ilgan['example'])));
   }
@@ -687,6 +688,7 @@ class ReadingBuilder {
         Block(BlockKind.conclusion, f(band == 'teen'
             ? '정리할게요. {name}님은 {money_path} 쪽으로 힘이 모이는 분이에요. 지금은 용돈 기록부터 시작해 보면 충분해요.'
             : '정리할게요. {name}님의 돈길은 \'{money_path}\' 길이에요. 그 길에 맞게 벌고 지키시면 돼요.'), expression: 'smile'),
+      ..._rxWealth(),
     ];
     return _chapter(ChapterKey.wealth, blocks, '재물은 ${t['recap']}이에요.', _firstSentence(f(t['example'])));
   }
@@ -757,6 +759,7 @@ class ReadingBuilder {
         if (periods.isNotEmpty) Block(BlockKind.paragraph, fill(r['flow_good'], {'periods': periods}), locked: true),
       ],
       ..._conclude('sipsin'),
+      ..._rxRelations(),
     ];
     final palaceShort = '${a.spousePalaceTenGod}의 기운을 배우자 자리에';
     return _chapter(ChapterKey.relations, blocks, '인연은 $palaceShort 둔 모습이에요.', _firstSentence(f(s['example'])));
@@ -901,8 +904,103 @@ class ReadingBuilder {
       Block(BlockKind.heading, '열두 달의 바람', scene: 'ep_y1'),
       Block(BlockKind.dialogue, '달을 누르면 그달의 풀이가 펼쳐져요. 한 단어는 누구나 볼 수 있고, 달마다 풀이는 봉인을 풀면 보여요.'),
       Block(BlockKind.months, '', months: months()),
+      ..._rxYearly(),
     ];
     return _chapter(ChapterKey.yearly, blocks, '$year년은 ${y['recap']}예요.', _firstSentence(f(y['example'])));
+  }
+
+  // ─── 유료: 손님 사주에만 맞춘 '무이의 맞춤 처방' ─────────────────
+  // 무료는 '어떤 사람인지'까지, 유료 처방은 '언제·무엇을·조심할 것'을 그 사람의 해와 달로 짚는다.
+
+  static const _jae = {'편재', '정재'};
+  static const _sik = {'식신', '상관'};
+  static const _bi = {'비견', '겁재'};
+
+  /// 앞으로 10년 가운데 세운 십신이 맞는 해
+  List<int> _yearsWhere(bool Function(String god) hit, {int span = 10}) =>
+      [for (var y = year; y < year + span; y++) if (hit(a.yearTenGod(y))) y];
+
+  String _years(List<int> ys, {int max = 3}) => ys.isEmpty ? '' : ys.take(max).map((y) => '$y년').join(', ');
+
+  List<MonthInfo>? _monthsCache;
+  List<MonthInfo> get _ms => _monthsCache ??= months();
+  String _monthNames(Iterable<MonthInfo> ms, {int max = 3}) => ms.take(max).map((m) => '${m.solarYear}년 ${m.solarMonth}월').join(', ');
+
+  List<Block> _prescription(String lead, List<(String, String)> items) {
+    final rows = [for (final it in items) if (it.$2.trim().isNotEmpty) (f(it.$1), it.$2)];
+    if (rows.isEmpty) return const [];
+    return [
+      Block(BlockKind.heading, '무이의 맞춤 처방', scene: 'adv_1', locked: true),
+      Block(BlockKind.dialogue, f(lead), expression: 'wink', locked: true),
+      Block(BlockKind.prescription, '', facts: rows, locked: true),
+    ];
+  }
+
+  List<Block> _rxPersonality() {
+    final weak = _ordered.last;
+    final habit = choices['ohaeng_habits']?[a.yongsin.name] as String?;
+    final good = _ms.where((m) => m.mark == 'good');
+    final rest = _ms.where((m) => m.mark == 'rest');
+    final top = b['sipsin'][a.topTenGod];
+    return _prescription('{name}님 여덟 글자에만 맞춘 처방이에요. 성격 이야기에서 끝내지 않고, 언제 무엇을 하면 좋은지까지 적어 드릴게요.', [
+      ('타고난 무기', '${a.topTenGod} · ${_firstSentence(f(top['many']['text'] as String))}'),
+      ('채울 기운', '${_elName(a.yongsin)} (${elementPlain[weak]} 기운이 가장 옅어요)'),
+      ('매일 할 일', habit ?? ''),
+      ('곁에 둘 색·방향', '${yongCopy['color']} · ${yongCopy['direction']}'),
+      ('행운의 숫자', (yongCopy['numbers'] as List).join(', ')),
+      ('힘이 실리는 달', _monthNames(good)),
+      ('쉬어 갈 달', _monthNames(rest)),
+    ]);
+  }
+
+  List<Block> _rxWealth() {
+    final inYears = _yearsWhere(_jae.contains);
+    final skillYears = _yearsWhere(_sik.contains);
+    final guardYears = _yearsWhere((g) => g == '겁재');
+    final goodMonths = _ms.where((m) => _jae.contains(m.tenGod) || m.tenGod == '식신');
+    final guardMonths = _ms.where((m) => m.tenGod == '겁재');
+    final teen = band == 'teen';
+    return _prescription(
+        teen ? '{name}님 사주로 본 용돈과 꿈의 달력이에요. 언제 모으고 언제 아끼면 좋은지 짚어 드릴게요.' : '{name}님 사주로 본 돈의 달력이에요. 어느 해에 들어오고, 어느 해에 지켜야 하는지 짚어 드릴게요.', [
+      ('돈이 들어오는 해', _years(inYears)),
+      ('재주가 돈이 되는 해', _years(skillYears)),
+      ('지갑을 단속할 해', _years(guardYears)),
+      ('돈이 잘 도는 달', _monthNames(goodMonths)),
+      ('큰 지출을 피할 달', _monthNames(guardMonths)),
+      ('{name}님 돈길', f('{money_path}')),
+      ('지금 할 일', teen ? '용돈 기록장 만들기' : f(_vars['money_path']!.isEmpty ? '자동이체 저축 하나 만들기' : '이 길에 맞는 일에 한 시간 더 쓰기')),
+    ]);
+  }
+
+  List<Block> _rxRelations() {
+    final teen = band == 'teen';
+    final starGods = isMale ? _jae : const {'편관', '정관'};
+    final loveYears = _yearsWhere(starGods.contains);
+    final friendYears = _yearsWhere(_bi.contains);
+    final warmMonths = _ms.where((m) => (teen ? _bi : starGods).contains(m.tenGod) || m.tenGod == '정인');
+    final careMonths = _ms.where((m) => m.tenGod == '상관' || m.tenGod == '겁재');
+    return _prescription('{name}님 곁의 사람들을 달력에 옮겨 봤어요. 인연이 가까워지는 때와 말을 아낄 때를 짚어 드릴게요.', [
+      if (!teen && age < 60) ('인연이 다가오는 해', _years(loveYears)),
+      ('벗이 힘이 되는 해', _years(friendYears)),
+      ('마음이 잘 통하는 달', _monthNames(warmMonths)),
+      ('말을 아낄 달', _monthNames(careMonths)),
+      ('{name}님께 맞는 사람', '${a.spousePalaceTenGod}의 결을 가진 사람 (배우자 자리)'),
+    ]);
+  }
+
+  List<Block> _rxYearly() {
+    final good = _ms.where((m) => m.mark == 'good').toList();
+    final rest = _ms.where((m) => m.mark == 'rest').toList();
+    final dos = <String>[for (final m in good) ...m.doList];
+    final donts = <String>[for (final m in rest) if (m.dont != null) m.dont!];
+    final next = year + 1;
+    return _prescription('$year년을 {name}님 사주에 맞춰 달별로 쪼갰어요. 언제 밀고 언제 쉬면 되는지 한눈에 보세요.', [
+      ('힘을 쏟을 달', _monthNames(good, max: 4)),
+      ('쉬어 갈 달', _monthNames(rest, max: 4)),
+      ('올해 꼭 해 볼 일', dos.toSet().take(3).join(' / ')),
+      ('올해 피할 일', donts.toSet().take(2).join(' / ')),
+      ('$next년 미리 보기', '${a.yearTenGod(next)}의 해 · ${b['yearly_by_sipsin'][a.yearTenGod(next)]?['keyword'] ?? ''}'),
+    ]);
   }
 
   /// 올해 지지와 손님 사주 네 기둥 지지의 충·육합·삼합 (보강 문구 clash_combine).
