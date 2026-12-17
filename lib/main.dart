@@ -28,6 +28,24 @@ class MuiApp extends StatelessWidget {
         title: '무이의 사주 신당',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
+        scrollBehavior: const AlwaysScrollbar(),
         home: const GateScreen(),
       );
+}
+
+/// 세로로 긴 화면마다 오른쪽에 스크롤 막대를 늘 보여 준다 (어디쯤인지, 어디가 끝인지 알 수 있게).
+class AlwaysScrollbar extends MaterialScrollBehavior {
+  const AlwaysScrollbar();
+  @override
+  Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) {
+    if (axisDirectionToAxis(details.direction) != Axis.vertical) return child;
+    return Scrollbar(
+      controller: details.controller,
+      thumbVisibility: true,
+      interactive: true,
+      thickness: 5,
+      radius: const Radius.circular(4),
+      child: child,
+    );
+  }
 }

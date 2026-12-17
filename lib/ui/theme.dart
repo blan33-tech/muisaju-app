@@ -59,6 +59,12 @@ ThemeData buildTheme() {
       ),
     ),
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: Palette.muted, minimumSize: const Size(44, 44))),
+    scrollbarTheme: ScrollbarThemeData(
+      thumbColor: WidgetStatePropertyAll(Palette.red.withValues(alpha: 0.55)),
+      trackVisibility: const WidgetStatePropertyAll(true),
+      trackColor: WidgetStatePropertyAll(Palette.line.withValues(alpha: 0.35)),
+      trackBorderColor: const WidgetStatePropertyAll(Colors.transparent),
+    ),
   );
 }
 

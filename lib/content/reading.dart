@@ -28,8 +28,51 @@ class Block {
 
   /// 제목 블록에서 이어질 장면 그림 (웹툰 연출용, 없으면 장의 그림을 돌려 씀)
   final String? scene;
+
+  /// 장을 여는 개념 소개 대사 (다음 소제목에 붙는다)
+  final bool intro;
   const Block(this.kind, this.text,
-      {this.expression = 'calm', this.locked = false, this.facts = const [], this.months = const [], this.scene});
+      {this.expression = 'calm', this.locked = false, this.facts = const [], this.months = const [], this.scene, this.intro = false});
+}
+
+/// 한 장 안의 소제목 하나 (상세 화면의 탭 하나)
+class Section {
+  final String title;
+  final List<Block> blocks;
+  const Section(this.title, this.blocks);
+  bool get hasLocked => blocks.any((b) => b.locked);
+}
+
+/// 장을 소제목 단위로 나눈다. 개념 소개 대사는 바로 뒤 소제목에 붙인다.
+List<Section> sectionsOf(Chapter ch) {
+  final out = <Section>[];
+  var cur = <Block>[];
+  String? title;
+  final pending = <Block>[];
+  void close() {
+    if (cur.isNotEmpty) out.add(Section(title ?? ch.title, cur));
+    cur = <Block>[];
+  }
+
+  for (final b in ch.blocks) {
+    if (b.intro) {
+      pending.add(b);
+    } else if (b.kind == BlockKind.heading) {
+      close();
+      title = b.text;
+      cur = [...pending, b];
+      pending.clear();
+    } else {
+      if (pending.isNotEmpty) {
+        cur.addAll(pending);
+        pending.clear();
+      }
+      cur.add(b);
+    }
+  }
+  cur.addAll(pending);
+  close();
+  return out;
 }
 
 class MonthInfo {
@@ -129,7 +172,7 @@ class ReadingBuilder {
   Map<String, dynamic> ohaengCopy(Element e) => b['ohaeng'][e.name][a.states[e]!.name];
 
   List<Block> _intro(List<Line> lines) =>
-      [for (final l in lines) Block(BlockKind.dialogue, f(l.text), expression: l.expression)];
+      [for (final l in lines) Block(BlockKind.dialogue, f(l.text), expression: l.expression, intro: true)];
 
   /// summary(무료) + detail[0](무료) + 나머지 detail·example·advice(유료)
   List<Block> _story(Map<String, dynamic> m, {String? heading, String? exampleOverride, String? scene}) {
@@ -154,11 +197,7 @@ class ReadingBuilder {
     final ts = (m['tales'] as List?)?.cast<Map<String, dynamic>>();
     if (ts != null && ts.isNotEmpty) {
       final first = (variant + _slot++) % ts.length;
-      final picks = [ts[first]];
-      for (var k = 1; k < ts.length && picks.length < 2; k++) {
-        final t = ts[(first + k * 2) % ts.length];
-        if (t['topic'] != picks.first['topic']) picks.add(t);
-      }
+      final picks = [ts[first]]; // 지루하지 않게 한 편만
       return [
         for (final t in picks)
           Block(BlockKind.tale, (t['lines'] as List).map((l) => f(l as String)).join('\n'), locked: true),
@@ -174,7 +213,7 @@ class ReadingBuilder {
     final sets = (m['empathy_sets'] as List?)?.map((s) => (s as List).cast<String>()).toList();
     final e = sets != null && sets.isNotEmpty ? sets[(variant + _slot++) % sets.length] : (m['empathy'] as List?)?.cast<String>();
     if (e == null || e.isEmpty) return const [];
-    return [Block(BlockKind.empathy, e.map(f).join('\n'), expression: 'wink')];
+    return [Block(BlockKind.empathy, e.take(3).map(f).join('\n'), expression: 'wink')];
   }
 
   String _firstSentence(String s) {
@@ -239,12 +278,14 @@ class ReadingBuilder {
       ..._intro(c.chapterIntro('ilgan')),
       ..._story(ilgan, heading: ilgan['label'], scene: 'ep_p1'),
       ..._intro(c.chapterIntro('ohaeng')),
-      for (final e in ordered) ...[
-        Block(BlockKind.heading, '${b['ohaeng'][e.name]['label']}', scene: e == ordered.first ? 'ep_p2' : null),
-        Block(BlockKind.dialogue, f(ohaengCopy(e)['summary']), expression: ohaengCopy(e)['expression']),
-        if (e == ordered.first || e == ordered.last) ..._empathy(ohaengCopy(e)),
+      // 다섯 기운은 한 소제목으로: 기운마다 한 줄, 가장 센 기운과 가장 약한 기운만 자세히
+      Block(BlockKind.heading, '다섯 기운 · 손님 찌개의 맛', scene: 'ep_p2'),
+      for (final e in ordered) Block(BlockKind.paragraph, f(ohaengCopy(e)['summary'])),
+      for (final e in [ordered.first, ordered.last]) ...[
+        Block(BlockKind.heading, '${e == ordered.first ? '가장 진한 맛' : '가장 싱거운 맛'} · ${b['ohaeng'][e.name]['label']}'),
+        ..._empathy(ohaengCopy(e)),
         for (final p in (ohaengCopy(e)['detail'] as List).cast<String>()) Block(BlockKind.paragraph, f(p), locked: true),
-        Block(BlockKind.example, f(ohaengCopy(e)['example']), locked: true),
+        if (e == ordered.first) Block(BlockKind.example, f(ohaengCopy(e)['example']), locked: true),
         Block(BlockKind.advice, f(ohaengCopy(e)['advice']), locked: true),
       ],
       ..._intro(c.chapterIntro('strength')),
