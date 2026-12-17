@@ -225,6 +225,8 @@ class BlockView extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Text(b.text, style: const TextStyle(fontSize: 12.5, color: Palette.muted)),
         );
+      case BlockKind.deep:
+        return _Card(title: b.title ?? '', text: b.text, color: Palette.wood);
       case BlockKind.prescription:
         return Container(
           margin: const EdgeInsets.symmetric(vertical: 6),
@@ -411,6 +413,19 @@ class SealBox extends StatelessWidget {
           ]),
           const SizedBox(height: 8),
           Text(chapter.teaser, style: const TextStyle(color: Palette.ink, height: 1.6)),
+          if ({for (final b in chapter.blocks) if (b.kind == BlockKind.deep && b.title != null) b.title!} case final labels when labels.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            const Text('봉인 안에 있는 이야기', style: TextStyle(color: Palette.gold, fontSize: 13, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final l in labels)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(border: Border.all(color: Palette.goldDim)),
+                  child: Text(l, style: const TextStyle(fontSize: 12.5, color: Palette.ink2)),
+                ),
+            ]),
+          ],
           if (chapter.blocks.where((b) => b.kind == BlockKind.prescription).firstOrNull case final rx?) ...[
             const SizedBox(height: 10),
             const Text('봉인을 풀면 손님 사주에 맞춘 처방이 나와요', style: TextStyle(color: Palette.gold, fontSize: 13, fontWeight: FontWeight.w800)),

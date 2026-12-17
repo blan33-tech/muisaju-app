@@ -312,6 +312,21 @@ class EpisodeBuilder {
           _locked = b.locked;
           _say(Bubble(Speaker.mui, b.text, expression: 'smile'), locked: b.locked);
           _guest(_react('relieved', const ['왠지 위로가 되네요.']), locked: b.locked);
+        case BlockKind.deep:
+          // 유료 깊은 해설: 소제목 상자를 단 한 컷 (속마음 / 되풀이되는 일 / 처방)
+          _flush();
+          _locked = b.locked;
+          _caption = b.title;
+          _closeUpScene = b.title == '무이의 처방'
+              ? advicePool[(seed + _adv++) % advicePool.length]
+              : _talk.pick(b.expression);
+          _muiRun = 0;
+          for (final line in b.text.split('\n')) {
+            for (final t in splitForBubbles(line, max: 110)) {
+              _bubbles.add(Bubble(Speaker.mui, t, expression: b.expression));
+            }
+          }
+          _flush();
         case BlockKind.choice:
           // 손님이 버튼으로 답하는 컷: 화면에서 따로 그린다
           _flush();

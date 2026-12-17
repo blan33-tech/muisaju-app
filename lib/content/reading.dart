@@ -16,7 +16,7 @@ enum ChapterKey { personality, wealth, relations, name, yearly }
 const String fullProductId = 'reading_full';
 const int fullPriceKrw = 1900;
 
-enum BlockKind { dialogue, heading, paragraph, example, advice, facts, months, note, empathy, tale, comfort, pair, conclusion, choice, prescription }
+enum BlockKind { dialogue, heading, paragraph, example, advice, facts, months, note, empathy, tale, comfort, pair, conclusion, choice, prescription, deep }
 
 /// 손님이 버튼으로 답하는 선택지 하나 (문구 v0.6 choices)
 class ChoiceOpt {
@@ -47,9 +47,12 @@ class Block {
 
   /// 공감 블록 뒤에 선택지가 오면 손님 자동 맞장구를 넣지 않는다
   final bool quiet;
+
+  /// 깊은 해설(deep) 블록의 소제목 이름 ('무이만 아는 속마음' 등)
+  final String? title;
   const Block(this.kind, this.text,
       {this.expression = 'calm', this.locked = false, this.facts = const [], this.months = const [], this.scene, this.intro = false,
-      this.choiceKey, this.options = const [], this.picked, this.quiet = false});
+      this.choiceKey, this.options = const [], this.picked, this.quiet = false, this.title});
 
   ChoiceOpt? get pickedOpt => options.where((o) => o.id == picked).firstOrNull;
 }
@@ -368,7 +371,7 @@ class ReadingBuilder {
   /// summary(무료) + detail[0](무료) + 나머지 detail·example·advice(유료)
   List<Block> _story(Map<String, dynamic> m,
       {String? heading, String? exampleOverride, String? scene, String? flowKey, List<Block> extraLocked = const [], String? choiceKey, String? taleTopic,
-      bool ageTip = false}) {
+      bool ageTip = false, Map? deep}) {
     final teenOrSenior = band == 'teen' || band == 'senior';
     final rawDetail = m['detail_$band'] ?? m['detail'];
     var detail = rawDetail is String ? [rawDetail] : (rawDetail as List?)?.cast<String>() ?? const <String>[];
@@ -387,12 +390,14 @@ class ReadingBuilder {
       if (byAge.isNotEmpty) ...byAge else if (detail.isNotEmpty) Block(BlockKind.paragraph, f(detail.first)),
       if (choiceKey != null) ..._chapterChoice(choiceKey),
       if (flowKey != null) ..._cliff(flowKey),
-      for (final p in detail.skip(byAge.isNotEmpty ? 0 : 1)) Block(BlockKind.paragraph, f(p), locked: true),
+      ..._deepHead(deep),
+      // 깊은 해설이 있으면 예전 잠긴 해설은 한 문단만 (길지 않게)
+      for (final p in detail.skip(byAge.isNotEmpty ? 0 : 1).take(deep != null ? 1 : 99)) Block(BlockKind.paragraph, f(p), locked: true),
       ...extraLocked,
       if (ex != null) Block(BlockKind.example, f(ex), locked: true),
       ..._tales(m, topic: taleTopic),
       if (tip != null) Block(BlockKind.paragraph, f(tip), locked: true),
-      if (m['advice'] != null) Block(BlockKind.advice, f(m['advice']), locked: true),
+      if (_deepRx(deep) case final rx?) rx else if (m['advice'] != null) Block(BlockKind.advice, f(m['advice']), locked: true),
       if (m['comfort'] != null) Block(BlockKind.comfort, f(m['comfort']), expression: 'smile'),
       if (flowKey != null) ..._conclude(flowKey),
     ];
@@ -567,11 +572,12 @@ class ReadingBuilder {
   }
 
   Chapter personality() {
+    _leadDone = false;
     final ordered = elements.toList()..sort((p, q) => saju.weighted[q]!.compareTo(saju.weighted[p]!));
     final blocks = <Block>[
       ..._opening('ilgan'),
       ..._intro(c.chapterIntro('ilgan')),
-      ..._story(ilgan, heading: ilgan['label'], scene: 'ep_p1', flowKey: 'ilgan', choiceKey: 'ilgan'),
+      ..._story(ilgan, heading: ilgan['label'], scene: 'ep_p1', flowKey: 'ilgan', choiceKey: 'ilgan', deep: _deepAll['ilgan']?[stemHanja[saju.dayStem]] as Map?),
       ..._opening('ohaeng'),
       ..._intro(c.chapterIntro('ohaeng')),
       // 다섯 기운은 한 소제목으로: 기운마다 한 줄, 가장 센 기운과 가장 약한 기운만 자세히
@@ -584,9 +590,16 @@ class ReadingBuilder {
         Block(BlockKind.heading, '${e == ordered.first ? '가장 진한 맛' : '가장 싱거운 맛'} · ${b['ohaeng'][e.name]['label']}'),
         ..._empathy(ohaengCopy(e)),
         if (e == ordered.last) ..._chapterChoice('ohaeng'),
-        for (final p in (ohaengCopy(e)['detail'] as List).cast<String>()) Block(BlockKind.paragraph, f(p), locked: true),
-        if (e == ordered.first) Block(BlockKind.example, f(ohaengCopy(e)['example']), locked: true),
-        Block(BlockKind.advice, f(ohaengCopy(e)['advice']), locked: true),
+        if (_deepAll['ohaeng']?[e.name]?[a.states[e]!.name] case final Map d) ...[
+          ..._deepHead(d),
+          for (final p in (ohaengCopy(e)['detail'] as List).cast<String>().take(1)) Block(BlockKind.paragraph, f(p), locked: true),
+          if (e == ordered.first) Block(BlockKind.example, f(ohaengCopy(e)['example']), locked: true),
+          if (_deepRx(d) case final rx?) rx,
+        ] else ...[
+          for (final p in (ohaengCopy(e)['detail'] as List).cast<String>()) Block(BlockKind.paragraph, f(p), locked: true),
+          if (e == ordered.first) Block(BlockKind.example, f(ohaengCopy(e)['example']), locked: true),
+          Block(BlockKind.advice, f(ohaengCopy(e)['advice']), locked: true),
+        ],
         if (e == ordered.last) ..._conclude('ohaeng'),
       ],
       ..._opening('strength'),
@@ -598,10 +611,14 @@ class ReadingBuilder {
       ..._pair('strength'),
       ..._chapterChoice('strength'),
       ..._cliff('strength'),
+      ..._deepHead(_deepAll['strength']?[a.strength.name] as Map?),
       if (strengthCopy['example'] != null) Block(BlockKind.example, f(strengthCopy['example']), locked: true),
-      for (final d in ((strengthCopy['detail'] as List?)?.cast<String>() ?? const <String>[]).skip(1))
+      for (final d in ((strengthCopy['detail'] as List?)?.cast<String>() ?? const <String>[]).skip(1).take(_deepAll['strength'] != null ? 1 : 99))
         Block(BlockKind.paragraph, f(d), locked: true),
-      if (strengthCopy['advice'] != null) Block(BlockKind.advice, f(strengthCopy['advice']), locked: true),
+      if (_deepRx(_deepAll['strength']?[a.strength.name] as Map?) case final rx?)
+        rx
+      else if (strengthCopy['advice'] != null)
+        Block(BlockKind.advice, f(strengthCopy['advice']), locked: true),
       ..._conclude('strength'),
       ..._opening('yongsin'),
       ..._intro(c.chapterIntro('yongsin')),
@@ -614,6 +631,8 @@ class ReadingBuilder {
         ('숫자', (yongCopy['numbers'] as List).join(', ')),
         ('계절', yongCopy['season']),
       ]),
+      ..._deepHead(_deepAll['yongsin']?[a.yongsin.name] as Map?),
+      if (_deepRx(_deepAll['yongsin']?[a.yongsin.name] as Map?) case final rx?) rx,
       ..._pair('yongsin'),
       Block(BlockKind.note, '신강·신약과 용신은 억부법으로 본 간이 판단이에요. 학파에 따라 다르게 볼 수 있어요.'),
       ..._conclude('yongsin'),
@@ -629,6 +648,7 @@ class ReadingBuilder {
   }
 
   Chapter wealth() {
+    _leadDone = false;
     final w = x['wealth'];
     final jae = a.groupCount(2), sik = a.groupCount(1), bi = a.groupCount(0);
     final jaeW = a.groupWeight(2);
@@ -656,7 +676,7 @@ class ReadingBuilder {
 
     final blocks = <Block>[
       ..._intro(c.lines(w['intro'] as List)),
-      ..._story(t, heading: t['label'], scene: 'ep_w1', ageTip: true),
+      ..._story(t, heading: t['label'], scene: 'ep_w1', ageTip: true, deep: _deepAll['wealth']?[type] as Map?),
       Block(BlockKind.heading, '돈을 만들고, 쥐고, 지키는 기운', scene: 'ep_w3'),
       Block(BlockKind.facts, '', facts: [
         ('재주 (식신·상관)', '$sik개'),
@@ -697,6 +717,7 @@ class ReadingBuilder {
   String? _countLine(dynamic m, int n) => m is Map ? m[n == 0 ? 'none' : (n >= 3 ? 'many' : 'some')] as String? : null;
 
   Chapter relations() {
+    _leadDone = false;
     final r = x['relations'];
     final male = saju.input.gender == Gender.male;
     final star = r['spouse_star_name'][male ? 'male' : 'female'] as String;
@@ -725,7 +746,7 @@ class ReadingBuilder {
         Block(BlockKind.dialogue, f(palace), expression: 'smile'),
         if (r['palace_example']?[a.spousePalaceTenGod] case final String ex) Block(BlockKind.example, f(ex)),
         ..._chapterChoice('sipsin'),
-        ..._story(s, heading: '짝의 별, $star', scene: 'ep_r1', ageTip: true, extraLocked: [
+        ..._story(s, heading: '짝의 별, $star', scene: 'ep_r1', ageTip: true, deep: _deepAll['spouse_star']?[state] as Map?, extraLocked: [
           if (spouseV5?[spouseKey] is String) Block(BlockKind.paragraph, f(spouseV5![spouseKey]), locked: true),
           if (love != null && age < 60) Block(BlockKind.paragraph, f(love), locked: true),
         ]),
@@ -759,6 +780,12 @@ class ReadingBuilder {
         if (periods.isNotEmpty) Block(BlockKind.paragraph, fill(r['flow_good'], {'periods': periods}), locked: true),
       ],
       ..._conclude('sipsin'),
+      // 가장 많은 십신(드라마의 주연) 깊은 해설: 잠긴 소제목 하나
+      if (_deepAll['sipsin_many']?[a.topTenGod] case final Map d) ...[
+        Block(BlockKind.heading, '드라마의 주연, ${a.topTenGod}', scene: 'ep_g2', locked: true),
+        ..._deepHead(d),
+        if (_deepRx(d) case final rx?) rx,
+      ],
       ..._rxRelations(),
     ];
     final palaceShort = '${a.spousePalaceTenGod}의 기운을 배우자 자리에';
@@ -784,6 +811,7 @@ class ReadingBuilder {
   };
 
   Chapter nameChapter() {
+    _leadDone = false;
     final n = x['name'];
     final chars = displayName.split('').where((ch) => soundElement(ch) != null).toList();
     final blocks = <Block>[..._intro(c.lines(n['intro'] as List))];
@@ -806,7 +834,7 @@ class ReadingBuilder {
       final ex = exs.isEmpty ? null : fill(exs[variant % exs.length], {'yong': elementPlain[a.yongsin]!});
       final tales = (n['tales'] as List?)?.cast<Map<String, dynamic>>().where((t) => (t['verdict'] as List).contains(verdict)).toList();
       if (tales != null && tales.isNotEmpty) v['tales'] = tales;
-      blocks.addAll(_story(v, heading: '사주와의 어울림', scene: 'ep_n2', exampleOverride: ex, ageTip: true));
+      blocks.addAll(_story(v, heading: '사주와의 어울림', scene: 'ep_n2', exampleOverride: ex, ageTip: true, deep: _deepAll['name']?[verdict] as Map?));
 
       // 소리 흐름
       String? flowGood;
@@ -888,6 +916,7 @@ class ReadingBuilder {
   }
 
   Chapter yearly() {
+    _leadDone = false;
     final y = yearlyCopy;
     final combo = _combo('yearly', yearPillarOf(year).stemElement);
     final blocks = <Block>[
@@ -899,6 +928,7 @@ class ReadingBuilder {
           flowKey: 'yearly',
           choiceKey: 'yearly',
           taleTopic: yearlyFocus,
+          deep: _deepAll['yearly']?[a.yearTenGod(year)] as Map?,
           extraLocked: [if (combo != null) Block(BlockKind.paragraph, combo, locked: true)]),
       ..._clashCombine(),
       Block(BlockKind.heading, '열두 달의 바람', scene: 'ep_y1'),
@@ -907,6 +937,34 @@ class ReadingBuilder {
       ..._rxYearly(),
     ];
     return _chapter(ChapterKey.yearly, blocks, '$year년은 ${y['recap']}예요.', _firstSentence(f(y['example'])));
+  }
+
+  // ─── v0.8 유료 깊은 해설 (deep): 속마음 → 되풀이되는 일 → 처방 ─────────
+  Map<String, dynamic> get _deepAll => (x['deep'] as Map<String, dynamic>?) ?? const {};
+  bool _leadDone = false;
+
+  Block _deepBlock(String labelKey, String text) =>
+      Block(BlockKind.deep, f(text), title: (_deepAll['labels']?[labelKey] as String?) ?? labelKey, expression: labelKey == 'heart' ? 'calm' : 'wink', locked: true);
+
+  /// 잠긴 부분 맨 앞: (장마다 한 번) 여는 말 → heart → pattern / why
+  List<Block> _deepHead(Map? d) {
+    if (d == null) return const [];
+    final out = <Block>[];
+    if (!_leadDone && _deepAll['lead_in'] is List) {
+      _leadDone = true;
+      out.add(Block(BlockKind.dialogue, f(_pickStable(_deepAll['lead_in'], 'lead_$_slot')), expression: 'wink', locked: true));
+    }
+    for (final k in ['heart', 'pattern', 'why']) {
+      if (d[k] is String) out.add(_deepBlock(k, d[k] as String));
+    }
+    return out;
+  }
+
+  /// 처방: 번호 목록 (예전 advice 자리)
+  Block? _deepRx(Map? d) {
+    final l = (d?['prescription'] as List?)?.cast<String>();
+    if (l == null || l.isEmpty) return null;
+    return _deepBlock('prescription', [for (var i = 0; i < l.length; i++) '${i + 1}. ${l[i]}'].join('\n'));
   }
 
   // ─── 유료: 손님 사주에만 맞춘 '무이의 맞춤 처방' ─────────────────
