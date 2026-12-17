@@ -27,13 +27,15 @@ flutter:
     - assets/copy/
     - assets/images/scenes/
     - assets/images/mui/
+    - assets/images/night.png
   fonts:
-    - family: NotoSansKR
+    - family: NanumGothic
       fonts:
-        - asset: assets/fonts/NotoSansKR-Regular.ttf
-        - asset: assets/fonts/NotoSansKR-Bold.ttf
+        - asset: assets/fonts/NanumGothic-Regular.ttf
+        - asset: assets/fonts/NanumGothic-Bold.ttf
           weight: 700
-    - family: NotoSerifKR
+        - asset: assets/fonts/NanumGothic-ExtraBold.ttf
+          weight: 800
+    - family: SongMyung
       fonts:
-        - asset: assets/fonts/NotoSerifKR-SemiBold.ttf
-          weight: 600
+        - asset: assets/fonts/SongMyung-Regular.ttf

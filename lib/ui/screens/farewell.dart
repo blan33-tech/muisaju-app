@@ -15,7 +15,7 @@ class FarewellScreen extends StatelessWidget {
     final s = AppScope.of(context);
     final bye = s.copy.dialogue('farewell', seed: DateTime.now().day);
     return Scaffold(
-      backgroundColor: settingsOnly ? Palette.paper : Palette.night,
+      
       appBar: settingsOnly ? AppBar(title: const Text('아침 운세 알림')) : null,
       body: SafeArea(
         child: PhoneFrame(
@@ -27,7 +27,7 @@ class FarewellScreen extends StatelessWidget {
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: Palette.paper, borderRadius: BorderRadius.circular(12)),
+                  decoration: BoxDecoration(color: Palette.paper2.withValues(alpha: 0.92), border: Border.all(color: Palette.goldDim)),
                   child: MuiSays('${bye.text} 내일 아침 마당에서 또 뵐까요?', expression: bye.expression, showName: true),
                 ),
                 const SizedBox(height: 12),
@@ -42,7 +42,7 @@ class FarewellScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton(
-                  style: OutlinedButton.styleFrom(foregroundColor: Palette.paper),
+                  style: OutlinedButton.styleFrom(foregroundColor: Palette.gold),
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ArchiveScreen())),
                   child: const Text('보관함 둘러보기'),
                 ),

@@ -54,13 +54,11 @@ class _CastingScreenState extends State<CastingScreen> {
     final r = calculateSaju(p.birth);
     final calc = s.copy.dialogue('calculating', seed: step);
     return Scaffold(
-      backgroundColor: Palette.night,
       appBar: AppBar(
-        backgroundColor: Palette.night,
-        foregroundColor: Palette.paper,
-        title: Text('사주 세우기', style: serif.copyWith(color: Palette.paper, fontSize: 18)),
+          foregroundColor: Palette.gold,
+        title: Text('사주 세우기', style: serif.copyWith(fontSize: 20)),
         actions: [
-          if (step < 2) TextButton(onPressed: () => setState(() => step = 2), child: const Text('건너뛰기', style: TextStyle(color: Palette.line))),
+          if (step < 2) TextButton(onPressed: () => setState(() => step = 2), child: const Text('건너뛰기', style: TextStyle(color: Palette.muted))),
         ],
       ),
       body: PhoneFrame(
@@ -74,7 +72,7 @@ class _CastingScreenState extends State<CastingScreen> {
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: Palette.paper, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: Palette.paper2.withValues(alpha: 0.92), border: Border.all(color: Palette.goldDim)),
               child: MuiSays(step < 2 ? calc.text : '엽전이 떨어졌어요. 손님의 여덟 글자가 보이네요.',
                   expression: step < 2 ? 'calm' : 'surprise'),
             ),
@@ -87,7 +85,7 @@ class _CastingScreenState extends State<CastingScreen> {
             if (r.warnings.isNotEmpty && step == 2)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
-                child: Text(r.warnings.join('\n'), style: const TextStyle(color: Palette.line, fontSize: 12.5, height: 1.6)),
+                child: Text(r.warnings.join('\n'), style: const TextStyle(color: Palette.muted, fontSize: 12.5, height: 1.6)),
               ),
             const SizedBox(height: 16),
             if (step == 2)

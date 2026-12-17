@@ -6,6 +6,7 @@ import '../../content/reading.dart';
 import '../../engine/constants.dart';
 import '../theme.dart';
 import '../webtoon.dart';
+import '../night.dart';
 import '../widgets.dart';
 import 'farewell.dart';
 import 'gate_input.dart';
@@ -45,160 +46,140 @@ class WebtoonViewState extends State<WebtoonView> {
     final store = s.store;
     final year = rb.year;
     final fr = rb.free();
+    final p = store.byId(widget.profileId)!;
+    final r = rb.saju;
+    final pillars = [r.year, r.month, r.day, if (r.hour != null) r.hour!].map((x) => stemHanja[x.stem] + branchHanja[x.branch]).join(' ');
+    final birth = '${p.birth.year}.${p.birth.month}.${p.birth.day}${p.birth.lunar ? '(음)' : ''}'
+        ' · ${p.birth.hour == null ? '시간 모름' : '${branchKo[r.hour!.branch]}시'} · ${p.placeLabel} · ${r.zodiacAnimal}띠';
     return Scaffold(
-      appBar: AppBar(
-        title: Text('${rb.displayName}님의 사주 풀이'),
-        actions: [
-          IconButton(
-            tooltip: '다른 이야기 듣기',
-            icon: const Icon(Icons.autorenew),
-            onPressed: () async {
-              await store.nextVariant(widget.profileId);
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('무이가 다른 공감 이야기와 예전 손님 사연을 꺼내 왔어요. 풀이 자체는 그대로예요.'),
-              ));
-            },
-          ),
-        ],
-      ),
       body: PhoneFrame(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+          padding: EdgeInsets.zero,
           children: [
-            paperPanel(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              PillarTable(rb.saju),
-              const SizedBox(height: 8),
-              for (final l in fr.shortVersion) Text(l, style: const TextStyle(height: 1.65)),
-            ]), title: '${rb.displayName}님 한눈에'),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(4, 4, 4, 10),
-              child: Text('궁금한 이야기를 골라 보세요', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-            ),
-            PartCard(
-              scene: 'cut05',
-              lead: '기본 풀이',
-              title: '여덟 글자 펼쳐 보기',
-              line: '내 사주의 생김새, 다섯 기운, 인생의 계절, 올해 한 줄',
-              badge: '무료',
-              open: true,
-              sections: [for (final t in prologueTitles) t],
-              onTap: (i) => open(-1, section: i),
-            ),
-            for (final ch in chapters)
-              PartCard(
-                scene: coverScene[ch.key]!,
-                lead: '제${ch.key.index + 1}화',
-                title: ch.title,
-                line: ch.recap,
-                badge: store.isOpen(widget.profileId, ch.key, year) ? '열림' : '앞부분 무료',
-                open: store.isOpen(widget.profileId, ch.key, year),
-                sections: [for (final sec in sectionsOf(ch)) shortTitle(sec.title)],
-                onTap: (i) => open(ch.key.index, section: i),
+            // 등불 켜진 신당 대문
+            Stack(children: [
+              SizedBox(
+                height: 250,
+                width: double.infinity,
+                child: Image.asset('assets/images/scenes/cut01.jpg', fit: BoxFit.cover, alignment: const Alignment(0, -0.2), semanticLabel: '등불이 켜진 밤, 신당 대문 앞의 무이'),
               ),
-            PartCard(
-              scene: 'cut15',
-              lead: '마무리',
-              title: '무이의 정리',
-              line: '다섯 화를 손꼽아 한 줄씩 정리해 드려요.',
-              badge: '',
-              open: true,
-              sections: const [],
-              onTap: (_) => Navigator.push(context, MaterialPageRoute(builder: (_) => SummaryScreen(profileId: widget.profileId))),
+              const Positioned(left: 0, right: 0, bottom: 0, child: DancheongBand(height: 10)),
+              Positioned(
+                top: 0, left: 0, right: 0,
+                child: SafeArea(
+                  child: Row(children: [
+                    if (Navigator.canPop(context)) const NightBack(),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: '다른 이야기 듣기',
+                      icon: const LineIcon(LineIconKind.refresh, size: 22),
+                      onPressed: () async {
+                        await store.nextVariant(widget.profileId);
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text('무이가 다른 공감 이야기와 예전 손님 사연을 꺼내 왔어요. 풀이 자체는 그대로예요.'),
+                        ));
+                      },
+                    ),
+                  ]),
+                ),
+              ),
+            ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(birth, style: const TextStyle(fontSize: 12.5, color: Palette.muted)),
+                const SizedBox(height: 2),
+                Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 12, children: [
+                  NightTitle('${rb.displayName}님의 사주', size: 30),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Text(pillars, style: const TextStyle(fontFamily: 'SongMyung', fontSize: 15, color: Palette.muted, letterSpacing: 2)),
+                  ),
+                ]),
+                const SizedBox(height: 14),
+                Hyeonpan(
+                  onTap: () => open(-1),
+                  child: Row(children: [
+                    const Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('여덟 글자 펼쳐 보기', style: TextStyle(fontFamily: 'SongMyung', fontSize: 21, color: Palette.goldLight)),
+                        SizedBox(height: 3),
+                        Text('생김새 · 다섯 기운 · 인생의 계절 · 올해 한 줄', style: TextStyle(fontSize: 12.5, color: Color(0xFFC9BDA6))),
+                      ]),
+                    ),
+                    const GoldTag('무료'),
+                  ]),
+                ),
+                const SizedBox(height: 18),
+                Text(store.allOpen(widget.profileId, year) ? '걸려 있는 다섯 장의 이야기 · 모두 열렸어요' : '걸려 있는 다섯 장의 이야기 · 앞부분은 무료',
+                    style: const TextStyle(fontSize: 13, color: Palette.muted)),
+                const SizedBox(height: 6),
+                // 줄에 매달린 다섯 장의 부적
+                Stack(children: [
+                  Positioned(
+                    left: 0, right: 0, top: 6,
+                    child: Container(height: 3, decoration: BoxDecoration(color: const Color(0xFF6B4A2B), borderRadius: BorderRadius.circular(2))),
+                  ),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    for (final ch in chapters) ...[
+                      if (ch.key.index > 0) const SizedBox(width: 10),
+                      Expanded(
+                        child: Transform.translate(
+                          offset: Offset(0, ch.key.index.isOdd ? 8 : 0),
+                          child: Talisman(
+                            number: ch.key.index + 1,
+                            title: talismanTitles[ch.key.index],
+                            open: store.isOpen(widget.profileId, ch.key, year),
+                            onTap: () => open(ch.key.index),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ]),
+                ]),
+                const SizedBox(height: 22),
+                for (final l in fr.shortVersion)
+                  Padding(padding: const EdgeInsets.only(bottom: 2), child: Text(l, style: const TextStyle(height: 1.65, color: Palette.ink2))),
+                const SizedBox(height: 10),
+                _rowLink('무이의 정리 · 다섯 화를 한 줄씩',
+                    () => Navigator.push(context, MaterialPageRoute(builder: (_) => SummaryScreen(profileId: widget.profileId)))),
+                _rowLink('오늘은 여기까지 들을게요', () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FarewellScreen())), small: true),
+                const Disclaimer(),
+                const SizedBox(height: 20),
+              ]),
             ),
-            TextButton(
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FarewellScreen())),
-              child: const Text('오늘은 여기까지 들을게요'),
-            ),
-            const Disclaimer(),
           ],
         ),
       ),
     );
   }
+
+  Widget _rowLink(String text, VoidCallback onTap, {bool small = false}) => InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Palette.line))),
+          child: Row(children: [
+            Expanded(
+              child: Text(text,
+                  style: small
+                      ? const TextStyle(fontSize: 14, color: Palette.muted)
+                      : const TextStyle(fontFamily: 'SongMyung', fontSize: 18, color: Palette.ink)),
+            ),
+            const LineIcon(LineIconKind.chevron, size: 18),
+          ]),
+        ),
+      );
 }
+
+/// 부적에 쓰는 짧은 화 이름
+const talismanTitles = ['타고난 성정', '재물', '인연', '이름', '올해 운세'];
 
 const prologueTitles = ['여덟 글자', '다섯 기운', '인생의 계절', '올해 한 줄'];
 
 /// 탭에 들어갈 짧은 소제목: '기토 (己土) · 기름진 논밭' → '기토 (己土)'
 String shortTitle(String t) => t.split(' · ').first;
-
-/// 목록의 대제목 카드. 소제목 칩을 누르면 그 부분으로 바로 간다.
-class PartCard extends StatelessWidget {
-  final String scene, lead, title, line, badge;
-  final bool open;
-  final List<String> sections;
-  final void Function(int section) onTap;
-  const PartCard({super.key, required this.scene, required this.lead, required this.title, required this.line,
-      required this.badge, required this.open, required this.sections, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => onTap(0),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SizedBox(
-                  width: 92, height: 112,
-                  child: Image.asset('assets/images/scenes/$scene.jpg', fit: BoxFit.cover, alignment: const Alignment(0, -0.4),
-                      errorBuilder: (_, _, _) => Image.asset('assets/images/scenes/cut09.jpg', fit: BoxFit.cover)),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 10, 8),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Text(lead, style: const TextStyle(color: Palette.red, fontWeight: FontWeight.w700, fontSize: 12.5)),
-                        const Spacer(),
-                        if (badge.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: open ? Palette.paper3 : Palette.night,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Row(mainAxisSize: MainAxisSize.min, children: [
-                              if (!open) const Icon(Icons.lock_outline, size: 11, color: Palette.gold),
-                              if (!open) const SizedBox(width: 2),
-                              Text(badge, style: TextStyle(fontSize: 11, color: open ? Palette.ink : Palette.gold)),
-                            ]),
-                          ),
-                      ]),
-                      const SizedBox(height: 2),
-                      Text(title, style: serif.copyWith(fontSize: 18)),
-                      const SizedBox(height: 4),
-                      Text(line, maxLines: 2, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13, color: Palette.muted, height: 1.45)),
-                    ]),
-                  ),
-                ),
-                const Padding(padding: EdgeInsets.only(top: 44, right: 6), child: Icon(Icons.chevron_right, color: Palette.muted)),
-              ]),
-              if (sections.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
-                  child: Wrap(spacing: 6, runSpacing: 6, children: [
-                    for (var i = 0; i < sections.length; i++)
-                      ActionChip(
-                        label: Text(sections[i], style: const TextStyle(fontSize: 12)),
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        backgroundColor: Palette.paper2,
-                        side: const BorderSide(color: Palette.line),
-                        onPressed: () => onTap(i),
-                      ),
-                  ]),
-                ),
-            ]),
-          ),
-        ),
-      );
-}
 
 /// 상세 화면: 한 화(또는 기본 풀이)를 소제목 탭으로 나눠 골라 본다.
 class PartScreen extends StatefulWidget {
@@ -233,6 +214,7 @@ class _PartScreenState extends State<PartScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Palette.paper,
+      useSafeArea: true,
       builder: (_) => PaywallSheet(productId: fullProductId, price: prices[fullProductId]!, chapterTitle: '전체 풀이 (다섯 화)', fake: s.billing.isFake),
     );
     if (ok != true || !mounted) return;
@@ -326,9 +308,9 @@ class _PartScreenState extends State<PartScreen> {
                   margin: const EdgeInsets.only(right: 6),
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: identical(d, cur) ? Palette.paper3 : Colors.white,
+                    color: identical(d, cur) ? Palette.wood : Palette.paper2,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: identical(d, cur) ? Palette.red : Palette.line, width: identical(d, cur) ? 2 : 1),
+                    border: Border.all(color: identical(d, cur) ? Palette.gold : Palette.line, width: identical(d, cur) ? 2 : 1),
                   ),
                   child: Column(children: [
                     Text('${d.age}세~', style: const TextStyle(fontSize: 12, color: Palette.muted)),
@@ -413,7 +395,11 @@ class _PartScreenState extends State<PartScreen> {
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       EpisodeDivider('${titles[i]} 끝 · ${i + 1}/${titles.length}'),
-      FilledButton.icon(onPressed: onTap, icon: const Icon(Icons.arrow_forward), label: Text(label)),
+      FilledButton(
+        onPressed: onTap,
+        style: FilledButton.styleFrom(backgroundColor: Colors.transparent, foregroundColor: Palette.gold),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [Text(label), const SizedBox(width: 6), const LineIcon(LineIconKind.chevron, size: 18)]),
+      ),
       TextButton(onPressed: () => Navigator.pop(context), child: const Text('목록으로')),
     ]);
   }
@@ -444,15 +430,19 @@ class _PartScreenState extends State<PartScreen> {
         return Scaffold(
           appBar: AppBar(
             title: Text(title),
-            bottom: titles.length < 2
-                ? null
-                : TabBar(
+            bottom: PreferredSize(
+              preferredSize: Size.fromHeight(titles.length < 2 ? 8 : 56),
+              child: Column(children: [
+                if (titles.length >= 2)
+                  TabBar(
                     isScrollable: true,
                     tabAlignment: TabAlignment.start,
-                    labelColor: Palette.red,
-                    indicatorColor: Palette.red,
+                    indicatorWeight: 3,
                     tabs: [for (final t in titles) Tab(text: t)],
                   ),
+                const DancheongBand(height: 8),
+              ]),
+            ),
           ),
           body: PhoneFrame(
             child: ChoiceScope(

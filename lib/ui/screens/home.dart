@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../content/reading.dart';
+import '../night.dart';
 import '../theme.dart';
 import 'archive.dart';
 import 'today.dart';
@@ -32,16 +33,39 @@ class _HomeShellState extends State<HomeShell> {
           TodayScreen(profileId: widget.profileId, onOpenYearly: _openYearly),
           const ArchiveScreen(),
         ]),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: tab,
-          backgroundColor: Palette.paper2,
-          indicatorColor: Palette.paper3,
-          onDestinationSelected: (i) => setState(() => tab = i),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.auto_stories_outlined), selectedIcon: Icon(Icons.auto_stories), label: '사주 풀이'),
-            NavigationDestination(icon: Icon(Icons.wb_sunny_outlined), selectedIcon: Icon(Icons.wb_sunny), label: '오늘의 운세'),
-            NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: '보관함'),
-          ],
+        bottomNavigationBar: Container(
+          decoration: const BoxDecoration(color: Palette.night, border: Border(top: BorderSide(color: Palette.line))),
+          child: SafeArea(
+            top: false,
+            child: Row(children: [
+              for (final (i, icon, label) in const [
+                (0, LineIconKind.lantern, '사주 풀이'),
+                (1, LineIconKind.flame, '오늘의 운세'),
+                (2, LineIconKind.chest, '보관함'),
+              ])
+                Expanded(
+                  child: Semantics(
+                    selected: tab == i,
+                    button: true,
+                    child: InkWell(
+                      onTap: () => setState(() => tab = i),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 9, 0, 11),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          LineIcon(icon, color: tab == i ? Palette.gold : const Color(0xFFA79F8F)),
+                          const SizedBox(height: 3),
+                          Text(label,
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: tab == i ? Palette.gold : Palette.muted,
+                                  fontWeight: tab == i ? FontWeight.w800 : FontWeight.w400)),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
         ),
       );
 }

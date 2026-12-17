@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../content/reading.dart';
 import '../../data/notify.dart';
+import '../night.dart';
 import '../theme.dart';
 import 'home.dart';
 import '../widgets.dart';
@@ -75,8 +76,8 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             for (final p in store.profiles)
               Card(
                 elevation: 0,
-                color: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: Palette.line)),
+                color: Palette.paper2,
+                shape: const RoundedRectangleBorder(side: BorderSide(color: Palette.goldDim)),
                 child: ListTile(
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HomeShell(profileId: p.id))),
                   title: Text(p.name.isEmpty ? '손님' : p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -90,10 +91,10 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
                       Container(
                         margin: const EdgeInsets.only(top: 6),
                         padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-                        decoration: BoxDecoration(color: Palette.paper3, borderRadius: BorderRadius.circular(8)),
+                        decoration: BoxDecoration(color: Palette.wood, border: Border.all(color: Palette.goldDim)),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text('마음에 남은 한 줄 · ${store.choicesOf(p.id)['epilogue_label'] ?? ''}',
-                              style: const TextStyle(color: Palette.red, fontSize: 12, fontWeight: FontWeight.w700)),
+                              style: const TextStyle(color: Palette.gold, fontSize: 12, fontWeight: FontWeight.w800)),
                           Text(line, style: const TextStyle(fontSize: 13, height: 1.5, color: Palette.ink)),
                         ]),
                       ),
@@ -117,20 +118,20 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InputScreen())),
-              icon: const Icon(Icons.add),
+              icon: const LineIcon(LineIconKind.plus, size: 22),
               label: const Text('새 손님 사주 보기'),
             ),
             const SectionTitle('관리'),
             ListTile(
-              leading: const Icon(Icons.restore),
+              leading: const LineIcon(LineIconKind.restore, size: 22),
               title: const Text('원스토어 구매 복원'),
               enabled: !busy,
               onTap: _restore,
             ),
-            ListTile(leading: const Icon(Icons.upload_outlined), title: const Text('프로필 내보내기 (기기 바꿀 때)'), onTap: _export),
-            ListTile(leading: const Icon(Icons.download_outlined), title: const Text('프로필 가져오기'), onTap: _import),
+            ListTile(leading: const LineIcon(LineIconKind.upload, size: 22), title: const Text('프로필 내보내기 (기기 바꿀 때)'), onTap: _export),
+            ListTile(leading: const LineIcon(LineIconKind.download, size: 22), title: const Text('프로필 가져오기'), onTap: _import),
             ListTile(
-              leading: const Icon(Icons.notifications_none),
+              leading: const LineIcon(LineIconKind.bell, size: 22),
               title: const Text('아침 운세 알림 설정'),
               subtitle: Text(store.notifyHour == null ? '꺼짐' : '매일 오전 ${store.notifyHour}시'),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FarewellScreen(settingsOnly: true))),
@@ -151,7 +152,7 @@ class NotifyPicker extends StatelessWidget {
     final store = AppScope.of(context).store;
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: Palette.line)),
+      decoration: BoxDecoration(color: Palette.paper2, border: Border.all(color: Palette.goldDim)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SwitchListTile(
           contentPadding: EdgeInsets.zero,

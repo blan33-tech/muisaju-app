@@ -7,6 +7,7 @@ import '../../data/store.dart';
 import '../../engine/calendar.dart';
 import '../../engine/constants.dart';
 import '../../engine/saju.dart';
+import '../night.dart';
 import '../theme.dart';
 import 'home.dart';
 import '../widgets.dart';
@@ -26,21 +27,23 @@ class GateScreen extends StatelessWidget {
     final line = me == null ? s.copy.dialogue('greeting_first', seed: seed) : s.copy.dialogue('greeting_return', seed: seed);
     final name = (me?.name.trim().isEmpty ?? true) ? '손님' : me!.name.trim();
     return Scaffold(
-      backgroundColor: Palette.night,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
             child: ListView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               children: [
-                const SceneImage('cut01'),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: Palette.paper, borderRadius: BorderRadius.circular(12)),
-                  child: MuiSays(fill(line.text, {'name': name}), expression: line.expression, showName: true),
-                ),
+                Stack(children: [
+                  const SceneImage('cut01'),
+                  const Positioned(left: 0, right: 0, bottom: 0, child: DancheongBand(height: 10)),
+                ]),
+                const SizedBox(height: 16),
+                const Center(child: NightTitle('무이의 사주 신당', size: 32)),
+                const SizedBox(height: 4),
+                const Center(child: Text('등불이 켜진 밤, 여덟 글자를 펼쳐 드려요', style: TextStyle(color: Palette.muted, fontSize: 13))),
+                const SizedBox(height: 12),
+                MuiSays(fill(line.text, {'name': name}), expression: line.expression, showName: true),
                 const SizedBox(height: 16),
                 if (me != null) ...[
                   FilledButton(
@@ -49,7 +52,7 @@ class GateScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton(
-                    style: OutlinedButton.styleFrom(foregroundColor: Palette.paper),
+                    style: OutlinedButton.styleFrom(foregroundColor: Palette.gold),
                     onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HomeShell(profileId: me.id))),
                     child: const Text('내 사주 다시 보기'),
                   ),
@@ -60,7 +63,7 @@ class GateScreen extends StatelessWidget {
                   ),
                 const SizedBox(height: 8),
                 OutlinedButton(
-                  style: OutlinedButton.styleFrom(foregroundColor: Palette.paper),
+                  style: OutlinedButton.styleFrom(foregroundColor: Palette.gold),
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ArchiveScreen())),
                   child: Text(me == null ? '전에 받은 풀이 보기 (보관함)' : '보관함 · 다른 손님 사주 보기'),
                 ),
@@ -207,7 +210,6 @@ class _InputScreenState extends State<InputScreen> {
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Palette.paper,
         title: const Text('무이가 확인해요'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           MuiSays(ask, expression: 'calm'),
