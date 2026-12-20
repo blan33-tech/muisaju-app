@@ -11,7 +11,9 @@ class AppConfig {
   static const fakeBilling = bool.fromEnvironment('FAKE_BILLING', defaultValue: true);
 
   /// 원스토어 개발자센터 > 인앱 > 라이선스 키 (Base64 공개 키)
-  static const oneStorePublicKey = String.fromEnvironment('ONESTORE_PUBLIC_KEY');
+  /// 공개 키라 앱에 넣어도 된다 (무이의 사주, PID 0001015491)
+  static const oneStorePublicKey = String.fromEnvironment('ONESTORE_PUBLIC_KEY',
+      defaultValue: 'MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCD3S+binKN0Cl8si4m4/yi3iF54MCEIY7018B2NeYsBlVztR2e/bazYzil2Q6pCM2Xs83mqT/5fMJF+oL737Nugh6GB/PMHre0CWlks0qD7H2GXMqtrHF306gMYy1KyeHW8fhN8AQz6F/xEKd4NCS9BFFqB2D8PTLO7xteMp/K4wIDAQAB');
 
   /// 서버 동기화 (익명 로그인, 대상자·풀이 기록, 구매 검증). 네트워크가 없으면 조용히 건너뜀
   static const useBackend = bool.fromEnvironment('USE_BACKEND', defaultValue: true);

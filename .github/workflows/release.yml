@@ -6,7 +6,7 @@
 #   ANDROID_KEYSTORE_PASSWORD 키 비밀번호
 #   ANDROID_KEY_ALIAS         upload
 #   ANDROID_KEY_PASSWORD      키 비밀번호 (위와 같음)
-#   ONESTORE_PUBLIC_KEY       원스토어 개발자센터 > 라이선스 관리 > 라이선스 키 (Base64 공개 키)
+#   (원스토어 라이선스 키는 공개 키라 lib/config.dart 에 들어 있음)
 #
 # 버전 번호(versionCode)는 실행 번호로 자동 증가하므로 올릴 때마다 따로 바꾸지 않아도 된다.
 name: release-onestore
@@ -33,12 +33,6 @@ jobs:
           if [ -z "$KS" ]; then echo "::error::ANDROID_KEYSTORE_BASE64 Secret 이 없습니다"; exit 1; fi
           echo "$KS" | base64 -d > "$RUNNER_TEMP/upload.jks"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
-      - name: 원스토어 라이선스 키 확인
-        if: inputs.fake_billing != 'true'
-        env:
-          PK: ${{ secrets.ONESTORE_PUBLIC_KEY }}
-        run: |
-          if [ -z "$PK" ]; then echo "::error::ONESTORE_PUBLIC_KEY Secret 이 없습니다 (실제 결제 빌드에 필요)"; exit 1; fi
       - run: flutter pub get
       - run: flutter test
       - name: AAB·APK 만들기
@@ -46,9 +40,8 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ONESTORE_PUBLIC_KEY: ${{ secrets.ONESTORE_PUBLIC_KEY }}
         run: |
-          ARGS="--release --build-number=${{ github.run_number }} --dart-define=FAKE_BILLING=${{ inputs.fake_billing }} --dart-define=ONESTORE_PUBLIC_KEY=$ONESTORE_PUBLIC_KEY"
+          ARGS="--release --build-number=${{ github.run_number }} --dart-define=FAKE_BILLING=${{ inputs.fake_billing }}"
           flutter build appbundle $ARGS
           flutter build apk $ARGS
           mkdir -p out
