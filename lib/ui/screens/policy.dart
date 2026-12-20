@@ -12,7 +12,7 @@ class PolicyScreen extends StatelessWidget {
   static Future<String> load() async {
     final raw = await rootBundle.loadString('assets/legal/privacy.txt');
     final email = AppConfig.supportEmail.isEmpty ? '(준비 중)' : AppConfig.supportEmail;
-    return raw.replaceAll('%OWNER%', AppConfig.ownerName).replaceAll('%EMAIL%', email);
+    return raw.replaceAll('%OFFICER%', AppConfig.privacyOfficer).replaceAll('%OWNER%', AppConfig.ownerName).replaceAll('%EMAIL%', email);
   }
 
   @override
