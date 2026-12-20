@@ -16,5 +16,9 @@ class AppConfig {
   /// 서버 동기화 (익명 로그인, 대상자·풀이 기록, 구매 검증). 네트워크가 없으면 조용히 건너뜀
   static const useBackend = bool.fromEnvironment('USE_BACKEND', defaultValue: true);
 
+  /// 개인정보처리방침에 들어가는 운영자 이름과 문의 이메일 (원스토어 판매자 정보와 같게)
+  static const ownerName = String.fromEnvironment('OWNER_NAME', defaultValue: '무이의 사주 운영자');
+  static const supportEmail = String.fromEnvironment('SUPPORT_EMAIL', defaultValue: '');
+
   static const engineVersion = 'dart-1.0.0 (ts-0.1.0 포팅, 신강약·용신 간이판단 v1)';
 }

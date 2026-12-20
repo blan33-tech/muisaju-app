@@ -9,6 +9,8 @@ import 'home.dart';
 import '../widgets.dart';
 import 'farewell.dart';
 import 'gate_input.dart';
+import 'policy.dart';
+import '../../config.dart';
 
 /// 두루마리 보관함 (컷 13)
 class ArchiveScreen extends StatefulWidget {
@@ -136,7 +138,22 @@ class _ArchiveScreenState extends State<ArchiveScreen> {
               subtitle: Text(store.notifyHour == null ? '꺼짐' : '매일 오전 ${store.notifyHour}시'),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FarewellScreen(settingsOnly: true))),
             ),
-            const Disclaimer('익명으로 결제 내역만 서버에 남아요. 앱을 지우면 다른 기기에서 복원이 어려울 수 있으니 프로필 코드를 꼭 보관해 주세요.'),
+            ListTile(
+              leading: const LineIcon(LineIconKind.scroll, size: 22),
+              title: const Text('개인정보처리방침'),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PolicyScreen())),
+            ),
+            if (AppConfig.supportEmail.isNotEmpty)
+              ListTile(
+                leading: const LineIcon(LineIconKind.warn, size: 22),
+                title: const Text('문의·환불·기록 삭제 요청'),
+                subtitle: Text(AppConfig.supportEmail),
+                onTap: () {
+                  Clipboard.setData(const ClipboardData(text: AppConfig.supportEmail));
+                  _snack('이메일 주소를 복사했어요.');
+                },
+              ),
+            const Disclaimer('결제 확인과 구매 복원을 위해 입력한 생년월일 등 풀이 정보와 결제 기록이 회원가입 없이 익명 번호로 서버에 저장돼요. 앱을 지우면 다른 기기에서 복원이 어려울 수 있으니 프로필 코드를 꼭 보관해 주세요.'),
           ],
         ),
       ),

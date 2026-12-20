@@ -1,8 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// 출시용 서명 키 (업로드 키)
+// - 내 컴퓨터: android/key.properties 파일 (깃에 올리지 않음)
+// - GitHub Actions: 저장소 Secrets 에서 환경변수로 받음 (release.yml 참고)
+val keyProps = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun keyValue(name: String, env: String): String? = keyProps.getProperty(name) ?: System.getenv(env)
+val releaseStoreFile = keyValue("storeFile", "ANDROID_KEYSTORE_PATH")
 
 android {
     namespace = "kr.muisaju.app"
@@ -32,11 +44,22 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = keyValue("storePassword", "ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = keyValue("keyAlias", "ANDROID_KEY_ALIAS") ?: "upload"
+                keyPassword = keyValue("keyPassword", "ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // 출시 키가 있으면 그 키로, 없으면(테스트 빌드) 디버그 키로 서명
+            signingConfig = if (releaseStoreFile != null) signingConfigs.getByName("release")
+                            else signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

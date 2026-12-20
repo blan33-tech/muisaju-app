@@ -1,7 +1,7 @@
 name: muisaju
 description: "무이의 사주 신당 - 오프라인 사주풀이 앱 (원스토어)"
 publish_to: 'none'
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
   sdk: ^3.14.3
@@ -25,6 +25,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/copy/
+    - assets/legal/
     - assets/images/scenes/
     - assets/images/mui/
     - assets/images/night.png
