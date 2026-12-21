@@ -104,6 +104,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({ developerPayload: user.id }),
     });
     if (c.ok) await admin.rpc("mark_purchase_consumed", { p_purchase_id: granted.purchase_id });
+    else console.error("consume failed", c.status, await c.text());
     // 실패해도 지급은 이미 끝남. 앱 재시작 시 미소비 구매를 다시 보내면 멱등하게 consume 재시도.
   }
 
