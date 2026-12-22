@@ -71,12 +71,36 @@ Deno.serve(async (req) => {
 
   // purchaseState: 0 구매완료, 1 취소 / developerPayload: 앱이 결제 시 넣은 '<userId>:<subjectId>:<targetYear>'
   if (detail.purchaseState !== 0) return json({ error: "not_purchased" }, 409);
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+  const consume = async (purchaseId: string | null) => {
+    if (detail.consumptionState !== 0) return true;
+    const c = await fetch(`${base}/consume`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ developerPayload: user.id }),
+    });
+    if (c.ok) {
+      if (purchaseId) await admin.rpc("mark_purchase_consumed", { p_purchase_id: purchaseId });
+      return true;
+    }
+    console.error("consume failed", c.status, await c.text());
+    return false;
+  };
+
   if (detail.developerPayload !== `${user.id}:${subjectId}:${targetYear}`) {
+    // 앱을 지웠다 다시 깔면 익명 사용자가 바뀌어 예전 구매의 payload 와 맞지 않는다.
+    // 이미 장을 열어 준(서버에 기록된) 구매라면 소비만 해서 다음 결제가 막히지 않게 한다.
+    const { data: prev } = await admin.from("purchases").select("id")
+      .eq("store", "onestore").eq("purchase_token", purchaseToken).maybeSingle();
+    if (prev) {
+      const ok = await consume(prev.id);
+      return json({ subjectId, targetYear, opened: [], alreadyGranted: true, consumedOnly: ok });  // 서버 소비가 실패해도 200: 앱이 기기에서 소비한다
+    }
     return json({ error: "payload_mismatch" }, 403);
   }
 
   // 3) 장 잠금 해제 (같은 토큰 재전송은 멱등, 이미 열린 장만 다시 결제하면 거부)
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const { data, error } = await admin.rpc("grant_purchase", {
     p_user_id: user.id,
     p_subject_id: subjectId,
@@ -97,16 +121,8 @@ Deno.serve(async (req) => {
   const granted = data[0];
 
   // 4) 소비 처리(재구매 가능하게). consume은 acknowledge를 겸한다. 3일 안에 안 하면 원스토어가 자동 취소.
-  if (detail.consumptionState === 0) {
-    const c = await fetch(`${base}/consume`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ developerPayload: user.id }),
-    });
-    if (c.ok) await admin.rpc("mark_purchase_consumed", { p_purchase_id: granted.purchase_id });
-    else console.error("consume failed", c.status, await c.text());
-    // 실패해도 지급은 이미 끝남. 앱 재시작 시 미소비 구매를 다시 보내면 멱등하게 consume 재시도.
-  }
+  // 실패해도 지급은 이미 끝남. 앱이 기기에서도 소비하고, 다음 결제 전에 남은 구매를 다시 보내 재시도한다.
+  await consume(granted.purchase_id);
 
   return json({ subjectId, targetYear, opened: granted.opened, alreadyGranted: granted.already_granted });
 });
