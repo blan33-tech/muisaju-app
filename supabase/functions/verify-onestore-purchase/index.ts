@@ -78,7 +78,7 @@ Deno.serve(async (req) => {
     const c = await fetch(`${base}/consume`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ developerPayload: user.id }),
+      body: JSON.stringify({ developerPayload: detail.developerPayload }),  // 구매 때 넣은 payload 와 같아야 함(아니면 DeveloperPayloadNotMatch)
     });
     if (c.ok) {
       if (purchaseId) await admin.rpc("mark_purchase_consumed", { p_purchase_id: purchaseId });
